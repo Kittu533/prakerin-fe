@@ -19,26 +19,24 @@ interface JwtPayload {
 }
 
 /**
- * Decode JWT token tanpa library eksternal
- * Hanya decode payload, tidak validasi signature
+ * Decode JWT token tanpa library eksternal.
+ * CATATAN: Decode ini hanya untuk UX (display nama, route redirect).
+ * Verifikasi keamanan sepenuhnya dilakukan di backend via signature check.
+ * Tidak ada keputusan security yang boleh bergantung hanya pada hasil decode ini.
  */
 function decodeJwt(token: string): JwtPayload | null {
   try {
     const parts = token.split(".");
     if (parts.length !== 3) return null;
-
-    const payload = parts[1];
-    // Handle base64url encoding
-    const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
-    const decoded = atob(base64);
-    return JSON.parse(decoded);
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(base64));
   } catch {
     return null;
   }
 }
 
 /**
- * Cek apakah token sudah expired
+ * Cek apakah token sudah expired berdasarkan claim `exp`
  */
 function isTokenExpired(payload: JwtPayload | null): boolean {
   if (!payload?.exp) return true;
@@ -51,33 +49,34 @@ export const useDataStore = defineStore("data", {
     isMinimized: false,
     isTemporarilyOpen: false,
 
-    // Auth Tokens (Access Token is kept in memory and cookie for SSR)
+    // ─────────────────────────────────────────────
+    // Access Token — disimpan HANYA di memory (Pinia)
+    // Tidak pernah disimpan di cookie atau localStorage.
+    // Hilang saat page refresh → plugin auth.client.ts
+    // akan melakukan silent refresh untuk mendapatkannya kembali.
+    // ─────────────────────────────────────────────
     token: null as string | null,
-    tokenSignature: null as string | null,
 
-    // User Profile
+    // User Profile — disimpan di cookie (non-sensitive, hanya untuk display)
     profile: null as AuthUser | null,
 
-    // Decoded JWT payload (untuk akses cepat tanpa decode ulang)
+    // Decoded JWT payload untuk akses cepat tanpa decode ulang
     jwtPayload: null as JwtPayload | null,
   }),
 
   getters: {
     shouldExpand: (state) => !state.isMinimized || state.isTemporarilyOpen,
 
-    // Auth getters - ambil langsung dari JWT payload
     isAuthenticated: (state) =>
       !!state.token && !isTokenExpired(state.jwtPayload),
     userRole: (state) => state.jwtPayload?.role as UserRole | undefined,
     userId: (state) => state.jwtPayload?.entity_id as string | undefined,
     userType: (state) => state.jwtPayload?.entity_type as string | undefined,
 
-    // Cek apakah token akan expired segera (dalam 5 menit)
     isTokenExpiringSoon: (state) => {
       if (!state.jwtPayload?.exp) return true;
       const expiryTime = state.jwtPayload.exp * 1000;
-      const fiveMinutes = 5 * 60 * 1000;
-      return Date.now() >= expiryTime - fiveMinutes;
+      return Date.now() >= expiryTime - 5 * 60 * 1000;
     },
   },
 
@@ -97,10 +96,18 @@ export const useDataStore = defineStore("data", {
 
     // =====================
     // PROFILE HANDLER
+    // Profile disimpan di cookie biasa (non-httpOnly) karena hanya berisi
+    // data display (nama, role) — bukan credential sensitif.
     // =====================
     setProfile(profile: AuthUser) {
       this.profile = profile;
-      const profileCookie = useCookie("profile", { maxAge: 7 * 24 * 60 * 60 });
+      const profileCookie = useCookie("profile", {
+        maxAge: 7 * 24 * 60 * 60,
+        sameSite: "strict",
+        secure: import.meta.server
+          ? process.env.NODE_ENV === "production"
+          : location.protocol === "https:",
+      });
       profileCookie.value = JSON.stringify(profile);
     },
     clearProfile() {
@@ -111,35 +118,16 @@ export const useDataStore = defineStore("data", {
 
     // =====================
     // TOKEN HANDLER
+    // Access token HANYA disimpan di Pinia memory.
+    // Tidak ada cookie, tidak ada localStorage.
     // =====================
-    setToken(token: string, signature: string = "") {
+    setToken(token: string) {
       this.token = token;
-      this.tokenSignature = signature;
-
-      // Decode dan simpan payload JWT untuk akses cepat
       this.jwtPayload = decodeJwt(token);
-
-      // Save to cookie for SSR persistence
-      const tokenCookie = useCookie("token", { 
-        maxAge: 7 * 24 * 60 * 60,
-        sameSite: 'lax'
-      });
-      tokenCookie.value = token;
-      
-      if (signature) {
-        const sigCookie = useCookie("tokenSignature", { maxAge: 7 * 24 * 60 * 60 });
-        sigCookie.value = signature;
-      }
     },
     clearToken() {
       this.token = null;
-      this.tokenSignature = null;
       this.jwtPayload = null;
-      
-      const tokenCookie = useCookie("token");
-      tokenCookie.value = null;
-      const sigCookie = useCookie("tokenSignature");
-      sigCookie.value = null;
     },
 
     // =====================
@@ -152,41 +140,35 @@ export const useDataStore = defineStore("data", {
 
     // =====================
     // INITIALIZATION
+    // Dipanggil oleh auth.client.ts plugin saat boot.
+    // Hanya mengembalikan profile dari cookie — token TIDAK dibaca dari cookie.
+    // Token baru didapat via silent refresh di plugin.
     // =====================
-    initializeFromLocalStorage() {
-      // Use cookies instead of localStorage for better SSR and security
-      const token = useCookie("token").value;
-      const tokenSignature = useCookie("tokenSignature").value;
-
-      this.token = token || null;
-      this.tokenSignature = tokenSignature || null;
-
-      // Decode token untuk mendapatkan payload
-      if (this.token) {
-        this.jwtPayload = decodeJwt(this.token);
-      }
-
+    initializeProfile() {
       const savedProfile = useCookie("profile").value;
       if (savedProfile) {
         try {
-          // useCookie might already parse JSON if it's an object, 
-          // but sometimes it's stored as string
-          this.profile = typeof savedProfile === 'string' 
-            ? JSON.parse(savedProfile) 
-            : savedProfile;
+          this.profile =
+            typeof savedProfile === "string"
+              ? JSON.parse(savedProfile)
+              : savedProfile;
         } catch {
           this.profile = null;
         }
       }
     },
 
+    /**
+     * @deprecated Digantikan oleh initializeProfile() + auth.client.ts plugin.
+     * Dipertahankan sementara agar tidak breaking code lain yang masih memanggilnya.
+     */
+    initializeFromLocalStorage() {
+      this.initializeProfile();
+    },
+
     // =====================
     // JWT HELPERS
     // =====================
-    /**
-     * Ambil data user langsung dari JWT payload
-     * Tidak perlu call API /auth/me lagi
-     */
     getUserFromToken(): { id: string; role: string; type: string } | null {
       if (!this.jwtPayload || isTokenExpired(this.jwtPayload)) {
         return null;

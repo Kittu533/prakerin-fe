@@ -1,84 +1,68 @@
 /**
  * Global Auth Middleware
- * Ensures authentication state is properly synchronized
- * Uses JWT token validation instead of API calls
+ *
+ * Berjalan setelah plugin auth.client.ts selesai (Nuxt menjamin urutan ini).
+ * Pada saat middleware ini berjalan, store sudah diisi oleh plugin (atau kosong
+ * kalau refresh gagal).
+ *
+ * Middleware ini TIDAK lagi memanggil initializeFromLocalStorage() karena
+ * token tidak disimpan di cookie — semua bootstrap dilakukan oleh plugin.
+ *
+ * CATATAN KEAMANAN:
+ * Role check di sini berbasis JWT payload yang di-decode client-side.
+ * Ini hanya untuk UX routing — bukan pengganti otorisasi backend.
+ * Setiap API call tetap diverifikasi oleh middleware authenticate() di backend.
  */
 import { useDataStore } from "~/stores/data-store";
 
 export default defineNuxtRouteMiddleware((to) => {
-  // Skip middleware for login and public pages
   const publicPages = ["/login", "/register", "/", "/about", "/storage-health"];
+
+  // Skip untuk halaman publik dan SSR (token hanya ada di client memory)
   if (publicPages.includes(to.path) || !import.meta.client) {
     return;
   }
 
   const dataStore = useDataStore();
 
-  // Initialize auth state from localStorage if not already done
-  if (!dataStore.token) {
-    dataStore.initializeFromLocalStorage();
-  }
-
-  // Log current auth state for debugging
-  console.debug("[Auth Middleware] Current state:", {
-    hasToken: !!dataStore.token,
-    hasJwtPayload: !!dataStore.jwtPayload,
-    userRole: dataStore.userRole,
-    userId: dataStore.userId,
-    path: to.path,
-  });
-
-  // If no token, redirect to login
+  // Jika token tidak ada di memory → redirect ke login
+  // (plugin sudah mencoba silent refresh sebelum ini)
   if (!dataStore.token || !dataStore.jwtPayload) {
-    console.warn("[Auth Middleware] No token found, redirecting to login");
+    if (import.meta.dev) {
+      console.debug("[Auth Middleware] Tidak ada token di memory → redirect login");
+    }
     return navigateTo("/login");
   }
 
-  // Check if token is expired
-  if (dataStore.jwtPayload.exp) {
-    const now = Math.floor(Date.now() / 1000);
-    if (now >= dataStore.jwtPayload.exp) {
-      console.warn(
-        "[Auth Middleware] Token expired, clearing auth and redirecting to login",
-      );
-      dataStore.clearAuth();
-      return navigateTo("/login");
+  // Cek expiry berdasarkan claim exp di payload
+  const now = Math.floor(Date.now() / 1000);
+  if (dataStore.jwtPayload.exp && now >= dataStore.jwtPayload.exp) {
+    if (import.meta.dev) {
+      console.debug("[Auth Middleware] Token expired → clear auth, redirect login");
     }
+    dataStore.clearAuth();
+    return navigateTo("/login");
   }
 
-  // Role-based route protection
+  // ─── Role-based route protection ───────────────────────────────────────────
+  // CATATAN: Role diambil dari JWT payload yang di-decode lokal.
+  // Ini hanya mencegah user masuk ke halaman yang salah di FE —
+  // bukan pengganti authorize() middleware di backend.
   const role = dataStore.userRole;
   const path = to.path;
 
-  const getDashboardRoute = () => {
+  const getDashboardRoute = (): string => {
     switch (role) {
-      case "admin":
-        return "/admin";
-      case "guru":
-        return "/guru";
-      case "siswa":
-        return "/siswa";
-      case "tata_usaha":
-        return "/tata-usaha";
-      default:
-        return "/login";
+      case "admin":       return "/admin";
+      case "guru":        return "/guru";
+      case "siswa":       return "/siswa";
+      case "tata_usaha":  return "/tata-usaha";
+      default:            return "/login";
     }
   };
 
-  if (path.startsWith("/admin") && role !== "admin") {
-    console.warn("[Auth Middleware] Admin access denied for role:", role);
-    return navigateTo(getDashboardRoute());
-  }
-  if (path.startsWith("/guru") && role !== "guru") {
-    console.warn("[Auth Middleware] Guru access denied for role:", role);
-    return navigateTo(getDashboardRoute());
-  }
-  if (path.startsWith("/siswa") && role !== "siswa") {
-    console.warn("[Auth Middleware] Siswa access denied for role:", role);
-    return navigateTo(getDashboardRoute());
-  }
-  if (path.startsWith("/tata-usaha") && role !== "tata_usaha") {
-    console.warn("[Auth Middleware] Tata Usaha access denied for role:", role);
-    return navigateTo(getDashboardRoute());
-  }
+  if (path.startsWith("/admin")      && role !== "admin")      return navigateTo(getDashboardRoute());
+  if (path.startsWith("/guru")       && role !== "guru")       return navigateTo(getDashboardRoute());
+  if (path.startsWith("/siswa")      && role !== "siswa")      return navigateTo(getDashboardRoute());
+  if (path.startsWith("/tata-usaha") && role !== "tata_usaha") return navigateTo(getDashboardRoute());
 });

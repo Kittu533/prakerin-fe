@@ -54,27 +54,9 @@ export async function apiFetch<T>(
 
   // Add auth token if required
   if (withToken) {
-    // Try store first, fallback to localStorage
-    let token = dataStore.token;
-    if (!token && import.meta.client) {
-      token = localStorage.getItem('token');
-    }
+    const token = dataStore.token;
     if (token) {
       instance.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-      console.debug(`[API Debug] Token added to request: ${service} → ${fullEndpoint}`);
-      
-      // Debug token payload (decode JWT for debugging)
-      try {
-        const payload = JSON.parse(atob(token.split('.')[1]));
-        console.debug('[API Debug] Token payload:', {
-          role: payload.role,
-          entity_id: payload.entity_id,
-          entity_type: payload.entity_type,
-          exp: new Date(payload.exp * 1000)
-        });
-      } catch (e) {
-        console.warn('[API Debug] Could not decode token payload');
-      }
     } else {
       console.warn(`[API Warning] No token found for authenticated request: ${service} → ${fullEndpoint}`);
     }
