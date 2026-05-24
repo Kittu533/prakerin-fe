@@ -106,6 +106,7 @@ const pageTitle = computed(() => {
   const titles: Record<string, string> = {
     "/guru": "Dashboard Guru",
     "/guru/siswa-bimbingan": "Siswa Bimbingan",
+    "/guru/koreksi-absensi": "Koreksi Absensi",
     "/guru/penempatan": "Penempatan PKL",
     "/guru/kunjungan": "Monitoring Kunjungan",
   };
@@ -126,8 +127,8 @@ const pageTitle = computed(() => {
 const bottomNavItems = [
   { to: "/guru", icon: "lucide:home", label: "Home" },
   { to: "/guru/siswa-bimbingan", icon: "lucide:users", label: "Siswa" },
+  { to: "/guru/koreksi-absensi", icon: "lucide:clipboard-check", label: "Koreksi" },
   { to: "/guru/penempatan", icon: "lucide:building-2", label: "Tempat" },
-  { to: "/guru/kunjungan", icon: "lucide:map-pin", label: "Kunjungan" },
 ];
 
 const isActiveRoute = (path: string) => {

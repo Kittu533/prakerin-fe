@@ -26,6 +26,9 @@ export interface Perusahaan {
   tahun_mulai_kerjasama?: number;
   created_at?: string;
   updated_at?: string;
+  // Fields dari join MoU (diisi oleh findAll backend)
+  mou_status?: "aktif" | "expired" | "tidak_ada";
+  mou_berakhir?: string | null;
 }
 
 export interface PaginatedResponse<T> {

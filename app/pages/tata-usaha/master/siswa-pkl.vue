@@ -1,29 +1,38 @@
 <template>
-    <div class="space-y-4">
-        <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div class="space-y-5">
+        <!-- ============================================================
+             HEADER + ACTION BUTTONS
+        ============================================================ -->
+        <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                <div class="min-w-0 flex-1 space-y-1">
-                    <h2 class="text-lg font-bold text-slate-900">Monitoring PKL Aktif</h2>
-                    <p class="text-sm text-slate-500">
-                        Halaman ini hanya menampilkan siswa yang sudah memiliki penempatan PKL aktif.
-                        Input, impor, dan perbaikan biodata siswa tetap dilakukan dari Master Siswa.
+                <div class="min-w-0 flex-1 space-y-1.5">
+                    <div class="flex items-center gap-2">
+                        <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                            <Icon name="lucide:briefcase" class="h-5 w-5" />
+                        </span>
+                        <h2 class="text-xl font-bold text-slate-900">Monitoring PKL Aktif</h2>
+                    </div>
+                    <p class="text-sm leading-relaxed text-slate-500">
+                        Pantau siswa yang sedang menjalani PKL: perusahaan, guru pembimbing, periode, dan progres.
+                        Input dan perbaikan biodata tetap dilakukan dari Master Siswa.
                     </p>
                 </div>
-                <div class="flex w-full flex-col gap-2 sm:flex-row lg:w-auto lg:min-w-[240px] lg:flex-col xl:min-w-0 xl:flex-row">
+                <div class="flex w-full flex-col gap-2 sm:flex-row lg:w-auto">
                     <UButton
                         color="neutral"
                         variant="outline"
                         icon="lucide:users"
-                        class="w-full justify-center"
+                        class="justify-center"
                         @click="navigateTo('/tata-usaha/master/siswa')"
                     >
-                        Buka Master Siswa
+                        Master Siswa
                     </UButton>
                     <UButton
                         color="neutral"
                         variant="outline"
                         icon="lucide:filter"
-                        class="w-full justify-center"
+                        class="justify-center"
+                        :loading="exporting"
                         @click="exportFilteredData"
                     >
                         Export Filter
@@ -31,7 +40,8 @@
                     <UButton
                         color="primary"
                         icon="lucide:download"
-                        class="w-full justify-center"
+                        class="justify-center"
+                        :loading="exporting"
                         @click="exportAllData"
                     >
                         Export Semua
@@ -40,269 +50,426 @@
             </div>
         </div>
 
-        <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-            Data pada halaman ini muncul setelah penempatan PKL aktif dibuat. Jika siswa belum muncul di sini,
-            cek dulu kelayakan di Master Siswa lalu lakukan plotting dari flow Admin &gt; SIAP PKL &gt; Kelola Tempat PKL.
+        <!-- ============================================================
+             STAT CARDS
+        ============================================================ -->
+        <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div
+                v-for="card in statCards"
+                :key="card.key"
+                class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md"
+            >
+                <div class="flex items-start justify-between">
+                    <div>
+                        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ card.label }}</p>
+                        <p class="mt-2 text-2xl font-black text-slate-900">
+                            <template v-if="loadingStats">
+                                <USkeleton class="h-7 w-12" />
+                            </template>
+                            <template v-else>
+                                {{ card.value }}
+                            </template>
+                        </p>
+                        <p class="mt-1 text-[11px] text-slate-400">{{ card.hint }}</p>
+                    </div>
+                    <span
+                        class="flex h-10 w-10 items-center justify-center rounded-xl"
+                        :class="card.iconClass"
+                    >
+                        <Icon :name="card.icon" class="h-5 w-5" />
+                    </span>
+                </div>
+            </div>
         </div>
 
-        <!-- Filters Section -->
-        <div class="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
-            <div class="flex flex-col gap-4 lg:flex-row lg:items-end">
-                <div class="flex w-full flex-col gap-1.5 lg:flex-[1.4]">
-                    <label class="text-sm font-semibold text-slate-700">Cari Data</label>
+        <!-- Banner: highlight PKL akan selesai -->
+        <div
+            v-if="!loadingStats && stats.akan_selesai_30_hari > 0"
+            class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"
+        >
+            <Icon name="lucide:alert-triangle" class="mr-2 inline-block h-4 w-4 align-middle" />
+            <strong>{{ stats.akan_selesai_30_hari }}</strong>
+            siswa akan selesai PKL dalam 30 hari ke depan. Pastikan dokumen monitoring & pamit sudah disiapkan.
+        </div>
+
+        <!-- ============================================================
+             FILTERS
+        ============================================================ -->
+        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+                <div class="space-y-1.5">
+                    <label class="text-xs font-bold uppercase tracking-wider text-slate-600">Cari Siswa</label>
                     <UInput
                         v-model="filters.search"
-                        class="w-full"
-                        placeholder="Nama, NIS, atau Perusahaan..."
-                        icon="i-heroicons-magnifying-glass"
+                        placeholder="Nama, NIS, atau perusahaan..."
+                        icon="lucide:search"
                         size="lg"
-                        :ui="{
-                            rounded: 'rounded-lg',
-                            base: 'h-11 shadow-none border-slate-200 focus:ring-blue-500'
-                        }"
+                        class="w-full"
                     />
                 </div>
-                <div class="flex w-full flex-col gap-1.5 lg:flex-1">
-                    <label class="text-sm font-semibold text-slate-700">Filter Kelas</label>
+                <div class="space-y-1.5">
+                    <label class="text-xs font-bold uppercase tracking-wider text-slate-600">Kelas</label>
                     <USelectMenu
                         v-model="filters.kelas"
-                        class="w-full"
-                        :options="kelasOptions"
+                        :items="kelasOptions"
+                        value-key="value"
+                        label-key="label"
                         size="lg"
-                        placeholder="Pilih Kelas"
-                        :ui="{
-                            rounded: 'rounded-lg',
-                            base: 'h-11 shadow-none border-slate-200 focus:ring-blue-500'
-                        }"
+                        class="w-full"
+                        placeholder="Semua kelas"
                     />
                 </div>
-                <div class="flex w-full lg:w-auto lg:min-w-[220px]">
+                <div class="space-y-1.5">
+                    <label class="text-xs font-bold uppercase tracking-wider text-slate-600">Perusahaan</label>
+                    <USelectMenu
+                        v-model="filters.perusahaan"
+                        :items="perusahaanOptions"
+                        value-key="value"
+                        label-key="label"
+                        size="lg"
+                        class="w-full"
+                        placeholder="Semua perusahaan"
+                        :search-input="{ placeholder: 'Cari perusahaan...' }"
+                    />
+                </div>
+                <div class="space-y-1.5">
+                    <label class="text-xs font-bold uppercase tracking-wider text-slate-600">Guru Pembimbing</label>
+                    <USelectMenu
+                        v-model="filters.guru"
+                        :items="guruOptions"
+                        value-key="value"
+                        label-key="label"
+                        size="lg"
+                        class="w-full"
+                        placeholder="Semua pembimbing"
+                        :search-input="{ placeholder: 'Cari guru...' }"
+                    />
+                </div>
+            </div>
+            <div class="mt-4 flex items-center justify-between gap-3">
+                <p class="text-xs text-slate-400">
+                    {{ activeFilterLabel }}
+                </p>
+                <div class="flex items-center gap-2">
+                    <UButton
+                        v-if="hasActiveFilters"
+                        variant="ghost"
+                        color="neutral"
+                        size="sm"
+                        icon="lucide:x"
+                        @click="resetFilters"
+                    >
+                        Reset
+                    </UButton>
                     <UButton
                         variant="outline"
                         color="neutral"
-                        block
-                        size="lg"
-                        class="h-11 w-full justify-center whitespace-nowrap border-blue-600 text-blue-600 hover:bg-blue-50 rounded-lg font-semibold"
+                        size="sm"
+                        icon="lucide:refresh-cw"
+                        :loading="loading"
                         @click="fetchData"
                     >
-                        <Icon name="i-heroicons-arrow-path" class="w-4 h-4 mr-2" />
-                        Refresh Data
+                        Refresh
                     </UButton>
                 </div>
             </div>
         </div>
 
-        <!-- Table -->
-        <div class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-            <div v-if="loading" class="p-4 space-y-3">
-                <USkeleton v-for="i in 5" :key="i" class="h-12 rounded-lg" />
+        <!-- ============================================================
+             TABLE
+        ============================================================ -->
+        <div class="rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div class="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+                <h3 class="text-sm font-bold text-slate-900">
+                    Daftar Siswa PKL Aktif
+                    <span v-if="!loading" class="ml-1 text-slate-400">({{ pagination.total }})</span>
+                </h3>
+                <div class="flex items-center gap-2">
+                    <span class="text-xs text-slate-500">Per halaman</span>
+                    <USelect
+                        v-model="pagination.limit"
+                        :items="pageSizeOptions"
+                        size="xs"
+                        class="w-20"
+                        @update:model-value="onPageSizeChange"
+                    />
+                </div>
             </div>
+
+            <div v-if="loading" class="space-y-2 p-4">
+                <USkeleton v-for="i in 5" :key="i" class="h-14 rounded-lg" />
+            </div>
+
+            <div v-else-if="!siswaList.length" class="flex flex-col items-center justify-center py-16 text-center">
+                <span class="flex h-16 w-16 items-center justify-center rounded-full bg-slate-50 text-slate-300">
+                    <Icon name="lucide:inbox" class="h-8 w-8" />
+                </span>
+                <p class="mt-4 text-sm font-bold text-slate-700">Belum ada siswa PKL aktif</p>
+                <p class="mt-1 max-w-md text-xs text-slate-500">
+                    Lakukan plotting penempatan PKL dari menu Admin &gt; SIAP PKL &gt; Kelola Tempat PKL
+                    setelah memastikan kelayakan siswa di Master Siswa.
+                </p>
+            </div>
+
             <UTable
                 v-else
                 :data="siswaList"
                 :columns="columns"
                 :ui="{
-                    th: { base: 'bg-slate-50 text-slate-900 font-bold uppercase text-[10px] tracking-wider py-4' },
-                    td: { base: 'py-4 align-middle' }
+                    th: 'bg-slate-50 text-[10px] font-black uppercase tracking-wider text-slate-700 py-3.5',
+                    td: 'py-4 align-middle',
                 }"
             >
-                <!-- No Column -->
                 <template #index-cell="{ row }">
-                    <span class="text-sm text-slate-500 px-2">{{ ((pagination.page - 1) * pagination.limit) + row.index + 1 }}</span>
+                    <span class="text-xs font-medium text-slate-400">
+                        {{ ((pagination.page - 1) * pagination.limit) + row.index + 1 }}
+                    </span>
                 </template>
 
-                <!-- Identitas Siswa Column -->
-                <template #identitas-cell="{ row }">
-                    <div class="space-y-0.5">
-                        <p class="font-bold text-slate-900">{{ row.original.nama_siswa }}</p>
-                        <div class="flex items-center gap-2 text-[10px] text-slate-500 font-medium">
-                            <span>NIS. {{ row.original.nis }}</span>
-                            <span v-if="row.original.nisn" class="text-slate-300">|</span>
-                            <span v-if="row.original.nisn">NISN. {{ row.original.nisn }}</span>
+                <template #siswa-cell="{ row }">
+                    <div class="flex items-center gap-3">
+                        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-600">
+                            {{ getInitials(row.original.nama_siswa) }}
+                        </span>
+                        <div class="min-w-0">
+                            <p class="truncate text-sm font-bold text-slate-900">{{ row.original.nama_siswa }}</p>
+                            <div class="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
+                                <span>{{ row.original.nis }}</span>
+                                <span class="text-slate-300">•</span>
+                                <span>{{ row.original.kelas?.nama_kelas || '-' }}</span>
+                            </div>
                         </div>
                     </div>
                 </template>
 
-                <!-- Kelas & Program Column -->
-                <template #kelas_program-cell="{ row }">
-                    <div class="space-y-0.5">
-                        <p class="font-semibold text-slate-800 text-sm">{{ row.original.kelas?.nama_kelas || '-' }}</p>
-                        <p class="text-[10px] text-slate-500 uppercase">{{ row.original.kelas?.jurusan?.nama_jurusan || '-' }}</p>
+                <template #perusahaan-cell="{ row }">
+                    <div v-if="row.original.penempatan?.[0]" class="min-w-0 max-w-[260px]">
+                        <p class="truncate text-sm font-bold text-slate-900">
+                            {{ row.original.penempatan[0].perusahaan?.nama_perusahaan || '-' }}
+                        </p>
+                        <p class="mt-0.5 line-clamp-1 text-[11px] text-slate-500">
+                            <Icon name="lucide:map-pin" class="mr-0.5 inline-block h-3 w-3 align-text-top" />
+                            {{ row.original.penempatan[0].perusahaan?.alamat || 'Alamat belum diisi' }}
+                        </p>
                     </div>
+                    <span v-else class="text-xs italic text-slate-400">Belum ditempatkan</span>
                 </template>
 
-                <template #status_pkl-cell="{ row }">
-                    <div class="space-y-1">
+                <template #guru-cell="{ row }">
+                    <div v-if="row.original.penempatan?.[0]?.guru" class="min-w-0">
+                        <p class="truncate text-sm font-medium text-slate-900">
+                            {{ row.original.penempatan[0].guru.nama_guru }}
+                        </p>
+                        <p class="mt-0.5 text-[11px] text-slate-500">
+                            NIP {{ row.original.penempatan[0].guru.nip || '-' }}
+                        </p>
+                    </div>
+                    <span v-else class="text-xs italic text-slate-400">-</span>
+                </template>
+
+                <template #periode-cell="{ row }">
+                    <div v-if="row.original.penempatan?.[0]" class="space-y-1">
+                        <div class="text-xs text-slate-700">
+                            {{ formatDateShort(row.original.penempatan[0].tanggal_mulai) }}
+                            <span class="text-slate-300">→</span>
+                            {{ formatDateShort(row.original.penempatan[0].tanggal_selesai) }}
+                        </div>
                         <UBadge
+                            :color="getRemainingColor(row.original.penempatan[0].tanggal_selesai)"
                             variant="subtle"
-                            :color="getPKLStatusColor(row.original.pkl_status)"
                             size="xs"
                         >
-                            {{ row.original.pkl_status_label || (row.original.penempatan?.[0] ? 'Sedang PKL' : 'Belum PKL') }}
+                            {{ getRemainingLabel(row.original.penempatan[0].tanggal_selesai) }}
                         </UBadge>
-                        <p
-                            v-if="row.original.penempatan?.[0]?.perusahaan?.nama_perusahaan"
-                            class="max-w-[180px] truncate text-[10px] text-slate-500"
-                        >
-                            {{ row.original.penempatan[0].perusahaan.nama_perusahaan }}
-                        </p>
                     </div>
+                    <span v-else class="text-xs italic text-slate-400">-</span>
                 </template>
 
-                <template #kelayakan-cell="{ row }">
-                    <div class="space-y-1">
-                        <UBadge
-                            variant="subtle"
-                            :color="getEligibilityColor(row.original.pkl_eligibility_status)"
-                            size="xs"
-                        >
-                            {{ row.original.pkl_eligibility_label || 'Belum Siap' }}
-                        </UBadge>
-                        <p
-                            v-if="row.original.pkl_eligibility_reasons?.length"
-                            class="max-w-[220px] text-[10px] leading-4 text-slate-500 line-clamp-2"
-                        >
-                            {{ row.original.pkl_eligibility_reasons.join(' ') }}
-                        </p>
-                    </div>
-                </template>
-
-                <!-- TTL & Gender Column -->
-                <template #ttl_gender-cell="{ row }">
-                    <div class="space-y-0.5 text-xs">
-                        <p class="text-slate-700 capitalize">
-                            {{ row.original.tempat_lahir || '-' }}, 
-                            {{ row.original.tanggal_lahir ? formatDate(row.original.tanggal_lahir) : '-' }}
-                        </p>
-                        <p class="text-[10px] font-bold" :class="row.original.jenis_kelamin === 'L' ? 'text-blue-600' : 'text-pink-600'">
-                            {{ row.original.jenis_kelamin === 'L' ? 'LAKI-LAKI' : 'PEREMPUAN' }}
-                        </p>
-                    </div>
-                </template>
-
-                <!-- Alamat Column -->
-                <template #alamat-cell="{ row }">
-                    <p class="text-xs text-slate-600 max-w-[200px] line-clamp-2">
-                        {{ row.original.alamat || '-' }}
-                    </p>
-                </template>
-
-                <!-- Kontak Column -->
-                <template #kontak-cell="{ row }">
-                    <div v-if="row.original.no_hp" class="flex items-center gap-1.5 text-xs text-emerald-600 font-semibold">
-                        <Icon name="i-heroicons-chat-bubble-left-right" class="w-3.5 h-3.5" />
-                        {{ row.original.no_hp }}
-                    </div>
-                    <span v-else class="text-xs text-slate-400">-</span>
-                </template>
-
-                <!-- Aksi Column -->
                 <template #actions-cell="{ row }">
-                    <div class="flex items-center gap-2">
-                        <UButton
-                            variant="outline"
-                            color="neutral"
-                            size="xs"
-                            class="p-1.5 border-blue-600 text-blue-600 hover:bg-blue-50 rounded"
-                            @click="viewDetail(row.original)"
-                        >
-                            <Icon name="i-heroicons-eye" class="w-4 h-4" />
-                        </UButton>
-                    </div>
+                    <UButton
+                        variant="ghost"
+                        color="neutral"
+                        size="sm"
+                        icon="lucide:eye"
+                        @click="viewDetail(row.original)"
+                    >
+                        Detail
+                    </UButton>
                 </template>
             </UTable>
 
             <!-- Pagination -->
-            <div class="flex items-center justify-between p-4 border-t border-slate-100 bg-slate-50/30">
-                <p class="text-xs text-slate-500 font-medium">
-                    Showing {{ ((pagination.page - 1) * pagination.limit) + 1 }} to {{ Math.min(pagination.page * pagination.limit, pagination.total) }} of {{ pagination.total }}
+            <div
+                v-if="!loading && siswaList.length"
+                class="flex flex-col items-start gap-3 border-t border-slate-100 px-6 py-4 sm:flex-row sm:items-center sm:justify-between"
+            >
+                <p class="text-xs text-slate-500">
+                    Menampilkan
+                    <strong>{{ ((pagination.page - 1) * pagination.limit) + 1 }}</strong>
+                    sampai
+                    <strong>{{ Math.min(pagination.page * pagination.limit, pagination.total) }}</strong>
+                    dari
+                    <strong>{{ pagination.total }}</strong>
+                    siswa
                 </p>
-                <div class="flex items-center gap-2">
-                    <UButton
-                        variant="neutral"
-                        size="xs"
-                        :disabled="pagination.page === 1"
-                        class="bg-white border-slate-200 text-slate-600 hover:bg-slate-50 shadow-sm"
-                        @click="changePage(pagination.page - 1)"
-                    >
-                        Previous
-                    </UButton>
-                    <UButton
-                        variant="neutral"
-                        size="xs"
-                        :disabled="pagination.page * pagination.limit >= pagination.total"
-                        class="bg-white border-slate-200 text-slate-600 hover:bg-slate-50 shadow-sm"
-                        @click="changePage(pagination.page + 1)"
-                    >
-                        Next
-                    </UButton>
-                </div>
+                <UPagination
+                    v-model:page="pagination.page"
+                    :items-per-page="pagination.limit"
+                    :total="pagination.total"
+                    :sibling-count="1"
+                    show-edges
+                    @update:page="changePage"
+                />
             </div>
         </div>
 
-        <!-- Detail Modal -->
+        <!-- ============================================================
+             DETAIL MODAL
+        ============================================================ -->
         <UModal
             v-model:open="showDetailModal"
             title="Detail Penempatan PKL"
             :description="detailModalDescription"
-            size="lg"
+            size="xl"
         >
             <template #body>
-                <div v-if="selectedSiswa" class="p-6 space-y-6">
-                    <!-- Siswa Info -->
-                    <div class="flex items-center gap-4 border-b border-slate-100 pb-6">
-                        <div class="flex h-16 w-16 items-center justify-center rounded-xl bg-slate-100 text-slate-400">
-                            <Icon name="i-heroicons-user" class="h-8 w-8" />
-                        </div>
-                        <div class="min-w-0">
+                <div v-if="selectedSiswa" class="space-y-6 p-6">
+                    <!-- Siswa identity -->
+                    <div class="flex items-start gap-4 rounded-xl border border-slate-100 bg-slate-50/50 p-4">
+                        <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-white text-base font-bold text-slate-700 shadow-sm ring-1 ring-slate-200">
+                            {{ getInitials(selectedSiswa.nama_siswa) }}
+                        </span>
+                        <div class="min-w-0 flex-1 space-y-1">
                             <h3 class="text-lg font-bold text-slate-900">{{ selectedSiswa.nama_siswa }}</h3>
-                            <p class="text-sm text-slate-500">
-                                NIS. {{ selectedSiswa.nis }} | {{ selectedSiswa.kelas?.nama_kelas }}
+                            <p class="text-xs text-slate-500">
+                                NIS {{ selectedSiswa.nis }}
+                                <span v-if="selectedSiswa.nisn" class="text-slate-300"> • NISN {{ selectedSiswa.nisn }}</span>
                             </p>
+                            <div class="flex flex-wrap items-center gap-2 pt-1">
+                                <UBadge variant="subtle" color="primary" size="xs">
+                                    {{ selectedSiswa.kelas?.nama_kelas }}
+                                </UBadge>
+                                <UBadge variant="subtle" color="neutral" size="xs">
+                                    {{ selectedSiswa.kelas?.jurusan?.nama_jurusan }}
+                                </UBadge>
+                                <UBadge
+                                    variant="subtle"
+                                    :color="selectedSiswa.jenis_kelamin === 'L' ? 'info' : 'pink' as any"
+                                    size="xs"
+                                >
+                                    {{ selectedSiswa.jenis_kelamin === 'L' ? 'Laki-laki' : 'Perempuan' }}
+                                </UBadge>
+                            </div>
                         </div>
                     </div>
 
-                    <!-- PKL Details -->
-                    <div v-if="selectedSiswa.penempatan?.[0]" class="grid grid-cols-1 gap-6 md:grid-cols-2">
-                        <div class="space-y-4">
-                            <div class="space-y-1">
-                                <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Perusahaan</p>
-                                <p class="text-sm font-semibold text-slate-900">{{ selectedSiswa.penempatan[0].perusahaan.nama_perusahaan }}</p>
-                                <p class="text-xs text-slate-500">{{ selectedSiswa.penempatan[0].perusahaan.alamat || '-' }}</p>
-                            </div>
-                            <div class="space-y-1">
-                                <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Guru Pembimbing</p>
-                                <p class="text-sm font-semibold text-slate-900">{{ selectedSiswa.penempatan[0].guru.nama_guru }}</p>
-                                <p class="text-xs text-slate-500">NIP. {{ selectedSiswa.penempatan[0].guru.nip }}</p>
+                    <!-- Penempatan info -->
+                    <template v-if="selectedSiswa.penempatan?.[0]">
+                        <!-- Status banner -->
+                        <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center gap-2">
+                                    <Icon name="lucide:circle-check" class="h-5 w-5 text-emerald-600" />
+                                    <p class="text-sm font-bold text-emerald-900">Sedang Aktif Melaksanakan PKL</p>
+                                </div>
+                                <UBadge
+                                    :color="getRemainingColor(selectedSiswa.penempatan[0].tanggal_selesai)"
+                                    variant="solid"
+                                    size="sm"
+                                >
+                                    {{ getRemainingLabel(selectedSiswa.penempatan[0].tanggal_selesai) }}
+                                </UBadge>
                             </div>
                         </div>
-                        <div class="space-y-4">
-                            <div class="space-y-1">
-                                <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Periode PKL</p>
-                                <p class="text-sm font-semibold text-slate-900">
-                                    {{ formatDate(selectedSiswa.penempatan[0].tanggal_mulai) }} - {{ formatDate(selectedSiswa.penempatan[0].tanggal_selesai) }}
+
+                        <!-- Sections -->
+                        <div class="space-y-1">
+                            <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">Tempat PKL</p>
+                            <div class="rounded-xl border border-slate-100 p-4">
+                                <p class="text-sm font-bold text-slate-900">
+                                    {{ selectedSiswa.penempatan[0].perusahaan?.nama_perusahaan || '-' }}
                                 </p>
-                                <p class="text-xs text-slate-500">Tahun Ajaran {{ selectedSiswa.penempatan[0].tahun_ajaran?.nama_tahun_ajaran }}</p>
-                            </div>
-                            <div class="space-y-1">
-                                <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Status</p>
-                                <UBadge variant="subtle" color="success" size="xs">Aktif Melaksanakan</UBadge>
+                                <p class="mt-1 text-xs text-slate-500">
+                                    {{ selectedSiswa.penempatan[0].perusahaan?.alamat || 'Alamat tidak tersedia' }}
+                                </p>
+                                <div v-if="selectedSiswa.penempatan[0].perusahaan?.no_telepon" class="mt-2 flex items-center gap-1.5 text-xs text-slate-600">
+                                    <Icon name="lucide:phone" class="h-3.5 w-3.5" />
+                                    {{ selectedSiswa.penempatan[0].perusahaan.no_telepon }}
+                                </div>
                             </div>
                         </div>
-                    </div>
-                    <div v-else class="py-10 text-center">
-                        <Icon name="i-heroicons-information-circle" class="mx-auto mb-2 h-10 w-10 text-slate-300" />
+
+                        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                            <div class="space-y-1">
+                                <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">Guru Pembimbing</p>
+                                <div class="rounded-xl border border-slate-100 p-4">
+                                    <p class="text-sm font-medium text-slate-900">
+                                        {{ selectedSiswa.penempatan[0].guru?.nama_guru || '-' }}
+                                    </p>
+                                    <p class="mt-1 text-xs text-slate-500">
+                                        NIP {{ selectedSiswa.penempatan[0].guru?.nip || '-' }}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div class="space-y-1">
+                                <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">Periode PKL</p>
+                                <div class="rounded-xl border border-slate-100 p-4">
+                                    <p class="text-sm font-medium text-slate-900">
+                                        {{ formatDate(selectedSiswa.penempatan[0].tanggal_mulai) }}
+                                    </p>
+                                    <p class="mt-0.5 text-xs text-slate-500">
+                                        s.d. {{ formatDate(selectedSiswa.penempatan[0].tanggal_selesai) }}
+                                    </p>
+                                    <p v-if="selectedSiswa.penempatan[0].tahun_ajaran?.nama_tahun_ajaran" class="mt-1 text-[11px] text-slate-400">
+                                        T.A. {{ selectedSiswa.penempatan[0].tahun_ajaran.nama_tahun_ajaran }}
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Kontak siswa -->
+                        <div class="space-y-1">
+                            <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">Kontak Siswa</p>
+                            <div class="rounded-xl border border-slate-100 p-4">
+                                <div class="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+                                    <div class="flex items-center gap-2 text-slate-700">
+                                        <Icon name="lucide:phone" class="h-3.5 w-3.5 text-slate-400" />
+                                        {{ selectedSiswa.no_hp || '-' }}
+                                    </div>
+                                    <div class="flex items-center gap-2 text-slate-700">
+                                        <Icon name="lucide:mail" class="h-3.5 w-3.5 text-slate-400" />
+                                        {{ selectedSiswa.email || '-' }}
+                                    </div>
+                                </div>
+                                <p class="mt-2 text-xs text-slate-600">
+                                    <Icon name="lucide:home" class="mr-1 inline-block h-3 w-3 align-text-top text-slate-400" />
+                                    {{ selectedSiswa.alamat || 'Alamat belum diisi' }}
+                                </p>
+                            </div>
+                        </div>
+                    </template>
+
+                    <div v-else class="flex flex-col items-center py-10 text-center">
+                        <Icon name="lucide:info" class="mb-2 h-10 w-10 text-slate-300" />
                         <p class="text-sm text-slate-500">Siswa ini belum memiliki data penempatan PKL aktif.</p>
                     </div>
                 </div>
-
-                <div v-else class="px-6 py-8 text-sm text-slate-500">
-                    Data penempatan PKL tidak tersedia.
-                </div>
             </template>
             <template #footer>
-                <div class="flex justify-end">
-                    <UButton variant="neutral" @click="showDetailModal = false">Tutup</UButton>
+                <div class="flex items-center justify-end gap-2">
+                    <UButton
+                        v-if="selectedSiswa"
+                        variant="outline"
+                        color="neutral"
+                        icon="lucide:user"
+                        @click="openMasterSiswa"
+                    >
+                        Buka di Master Siswa
+                    </UButton>
+                    <UButton variant="solid" color="neutral" @click="showDetailModal = false">
+                        Tutup
+                    </UButton>
                 </div>
             </template>
         </UModal>
@@ -313,44 +480,126 @@
 import {
     useKelasApi,
     useSiswaApi,
+    useGuruApi,
     type Siswa,
 } from "~/composables/api/use-academic";
+import { usePerusahaanApi } from "~/composables/api/use-partner";
 
 definePageMeta({ layout: "tata-usaha" });
 
-const { getPklStudents } = useSiswaApi();
+const { getPklStudents, getPklStats } = useSiswaApi();
 const { getAll: getAllKelas } = useKelasApi();
+const { getAll: getAllGuru } = useGuruApi();
+const { getAll: getAllPerusahaan } = usePerusahaanApi();
 const toast = useToast();
 
+const ALL = "__all__";
+const SEARCH_DEBOUNCE_MS = 400;
+
 const loading = ref(false);
+const loadingStats = ref(false);
+const exporting = ref(false);
 const showDetailModal = ref(false);
 const selectedSiswa = ref<Siswa | null>(null);
-
-const ALL_FILTER_VALUE = "__all__";
 
 const siswaList = ref<Siswa[]>([]);
 const pagination = ref({ page: 1, limit: 20, total: 0 });
 
-const filters = ref({
-    search: "",
-    kelas: ALL_FILTER_VALUE,
+const stats = ref({
+    total_siswa_pkl: 0,
+    total_perusahaan: 0,
+    total_guru_pembimbing: 0,
+    akan_selesai_30_hari: 0,
 });
 
-const kelasOptions = ref<Array<{ label: string; value: string }>>([
-    { label: "Semua Kelas", value: ALL_FILTER_VALUE },
-]);
+const filters = ref({
+    search: "",
+    kelas: ALL,
+    perusahaan: ALL,
+    guru: ALL,
+});
+
+const kelasOptions = ref<Array<{ label: string; value: string }>>([{ label: "Semua kelas", value: ALL }]);
+const guruOptions = ref<Array<{ label: string; value: string }>>([{ label: "Semua pembimbing", value: ALL }]);
+const perusahaanOptions = ref<Array<{ label: string; value: string }>>([{ label: "Semua perusahaan", value: ALL }]);
+
+const pageSizeOptions = [
+    { label: "10", value: 10 },
+    { label: "20", value: 20 },
+    { label: "50", value: 50 },
+    { label: "100", value: 100 },
+];
 
 const columns = [
-    { accessorKey: "index", header: "NO" },
-    { accessorKey: "identitas", header: "IDENTITAS SISWA" },
-    { accessorKey: "kelas_program", header: "KELAS & PROGRAM" },
-    { accessorKey: "status_pkl", header: "STATUS PKL" },
-    { accessorKey: "kelayakan", header: "KELAYAKAN" },
-    { accessorKey: "ttl_gender", header: "TTL & GENDER" },
-    { accessorKey: "alamat", header: "ALAMAT" },
-    { accessorKey: "kontak", header: "KONTAK (WA)" },
-    { accessorKey: "actions", header: "AKSI" },
+    { accessorKey: "index", header: "No" },
+    { accessorKey: "siswa", header: "Siswa" },
+    { accessorKey: "perusahaan", header: "Perusahaan" },
+    { accessorKey: "guru", header: "Guru Pembimbing" },
+    { accessorKey: "periode", header: "Periode PKL" },
+    { accessorKey: "actions", header: "Aksi" },
 ];
+
+const statCards = computed(() => [
+    {
+        key: "siswa",
+        label: "Total Siswa PKL",
+        value: stats.value.total_siswa_pkl,
+        hint: "Sedang aktif melaksanakan PKL",
+        icon: "lucide:users",
+        iconClass: "bg-blue-50 text-blue-600",
+    },
+    {
+        key: "perusahaan",
+        label: "Perusahaan Mitra",
+        value: stats.value.total_perusahaan,
+        hint: "Tempat PKL aktif",
+        icon: "lucide:building-2",
+        iconClass: "bg-emerald-50 text-emerald-600",
+    },
+    {
+        key: "guru",
+        label: "Guru Pembimbing",
+        value: stats.value.total_guru_pembimbing,
+        hint: "Mendampingi siswa PKL",
+        icon: "lucide:user-cog",
+        iconClass: "bg-purple-50 text-purple-600",
+    },
+    {
+        key: "akan_selesai",
+        label: "Akan Selesai (30 hari)",
+        value: stats.value.akan_selesai_30_hari,
+        hint: "Persiapkan dokumen pamit",
+        icon: "lucide:calendar-clock",
+        iconClass: "bg-amber-50 text-amber-600",
+    },
+]);
+
+const hasActiveFilters = computed(() => {
+    return (
+        Boolean(filters.value.search) ||
+        filters.value.kelas !== ALL ||
+        filters.value.perusahaan !== ALL ||
+        filters.value.guru !== ALL
+    );
+});
+
+const activeFilterLabel = computed(() => {
+    const parts: string[] = [];
+    if (filters.value.search) parts.push(`Kata kunci: "${filters.value.search}"`);
+    if (filters.value.kelas !== ALL) {
+        const k = kelasOptions.value.find((o) => o.value === filters.value.kelas);
+        if (k) parts.push(`Kelas: ${k.label}`);
+    }
+    if (filters.value.perusahaan !== ALL) {
+        const p = perusahaanOptions.value.find((o) => o.value === filters.value.perusahaan);
+        if (p) parts.push(`Perusahaan: ${p.label}`);
+    }
+    if (filters.value.guru !== ALL) {
+        const g = guruOptions.value.find((o) => o.value === filters.value.guru);
+        if (g) parts.push(`Guru: ${g.label}`);
+    }
+    return parts.length ? parts.join(" • ") : "Tidak ada filter aktif";
+});
 
 const detailModalDescription = computed(() =>
     selectedSiswa.value
@@ -358,90 +607,271 @@ const detailModalDescription = computed(() =>
         : "Ringkasan penempatan PKL aktif siswa terpilih.",
 );
 
+// =====================
+// Data parsing helpers
+// =====================
 function parsePklRows(result: any) {
     const payload = result?.data;
-
     if (Array.isArray(payload)) {
-        return {
-            rows: payload as Siswa[],
-            meta: result?.meta || result?.pagination || null,
-        };
+        return { rows: payload as Siswa[], meta: result?.meta || result?.pagination || null };
     }
-
     if (Array.isArray(payload?.data)) {
         return {
             rows: payload.data as Siswa[],
-            meta:
-                payload.meta ||
-                payload.pagination ||
-                result?.meta ||
-                result?.pagination ||
-                null,
+            meta: payload.meta || payload.pagination || result?.meta || result?.pagination || null,
         };
     }
-
     return {
         rows: [] as Siswa[],
-        meta:
-            payload?.meta ||
-            payload?.pagination ||
-            result?.meta ||
-            result?.pagination ||
-            null,
+        meta: payload?.meta || payload?.pagination || result?.meta || result?.pagination || null,
     };
 }
 
-function normalizePklParams(filteredOnly: boolean) {
-    if (!filteredOnly) {
-        return {
-            search: undefined,
-            id_kelas: undefined,
-        };
-    }
-
-    const selectedKelas = filters.value.kelas;
+function buildFilterParams() {
     return {
-        search: filters.value.search || undefined,
-        id_kelas:
-            selectedKelas && selectedKelas !== ALL_FILTER_VALUE
-                ? selectedKelas
-                : undefined,
+        search: filters.value.search.trim() || undefined,
+        id_kelas: filters.value.kelas !== ALL ? filters.value.kelas : undefined,
+        id_perusahaan: filters.value.perusahaan !== ALL ? filters.value.perusahaan : undefined,
+        id_guru: filters.value.guru !== ALL ? filters.value.guru : undefined,
     };
 }
 
+// =====================
+// Display helpers
+// =====================
+function getInitials(name?: string): string {
+    if (!name) return "?";
+    const parts = name.trim().split(/\s+/).slice(0, 2);
+    return parts.map((p) => p.charAt(0).toUpperCase()).join("") || "?";
+}
+
+function formatDate(value?: string | Date | null): string {
+    if (!value) return "-";
+    return new Date(value).toLocaleDateString("id-ID", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+    });
+}
+
+function formatDateShort(value?: string | Date | null): string {
+    if (!value) return "-";
+    return new Date(value).toLocaleDateString("id-ID", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+    });
+}
+
+function getRemainingDays(endDate?: string | Date | null): number | null {
+    if (!endDate) return null;
+    const end = new Date(endDate);
+    end.setHours(23, 59, 59, 999);
+    const now = new Date();
+    return Math.ceil((end.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+}
+
+function getRemainingLabel(endDate?: string | Date | null): string {
+    const days = getRemainingDays(endDate);
+    if (days === null) return "-";
+    if (days < 0) return "Sudah berakhir";
+    if (days === 0) return "Berakhir hari ini";
+    if (days <= 7) return `Sisa ${days} hari`;
+    if (days <= 30) return `Sisa ${days} hari`;
+    return `Sisa ${days} hari`;
+}
+
+function getRemainingColor(endDate?: string | Date | null): "error" | "warning" | "success" | "neutral" {
+    const days = getRemainingDays(endDate);
+    if (days === null) return "neutral";
+    if (days < 0) return "neutral";
+    if (days <= 7) return "error";
+    if (days <= 30) return "warning";
+    return "success";
+}
+
+// =====================
+// Fetch functions
+// =====================
+async function fetchStats() {
+    loadingStats.value = true;
+    try {
+        const result = await getPklStats();
+        if (result?.success && result.data) {
+            stats.value = {
+                total_siswa_pkl: Number(result.data.total_siswa_pkl) || 0,
+                total_perusahaan: Number(result.data.total_perusahaan) || 0,
+                total_guru_pembimbing: Number(result.data.total_guru_pembimbing) || 0,
+                akan_selesai_30_hari: Number(result.data.akan_selesai_30_hari) || 0,
+            };
+        }
+    } catch (err) {
+        console.error("[SiswaPKL] Error fetching stats:", err);
+    } finally {
+        loadingStats.value = false;
+    }
+}
+
+async function fetchKelasOptions() {
+    try {
+        const result = await getAllKelas({ page: 1, limit: 200 });
+        if (!result?.success) return;
+        const rows = Array.isArray(result.data) ? result.data : (result.data as any)?.data || [];
+        kelasOptions.value = [
+            { label: "Semua kelas", value: ALL },
+            ...rows
+                .map((item: any) => ({ label: item.nama_kelas, value: String(item.id_kelas ?? "") }))
+                .filter((o: any) => o.value),
+        ];
+    } catch (err) {
+        console.error("[SiswaPKL] Error fetching kelas:", err);
+    }
+}
+
+async function fetchGuruOptions() {
+    try {
+        const result = await getAllGuru({ page: 1, limit: 200 });
+        if (!result?.success) return;
+        const rows = Array.isArray(result.data) ? result.data : (result.data as any)?.data || [];
+        guruOptions.value = [
+            { label: "Semua pembimbing", value: ALL },
+            ...rows
+                .map((item: any) => ({ label: item.nama_guru, value: String(item.id_guru ?? "") }))
+                .filter((o: any) => o.value),
+        ];
+    } catch (err) {
+        console.error("[SiswaPKL] Error fetching guru:", err);
+    }
+}
+
+async function fetchPerusahaanOptions() {
+    try {
+        const result = await getAllPerusahaan({ page: 1, limit: 200 });
+        if (!result?.success) return;
+        const rows = Array.isArray(result.data) ? result.data : (result.data as any)?.data || [];
+        perusahaanOptions.value = [
+            { label: "Semua perusahaan", value: ALL },
+            ...rows
+                .map((item: any) => ({
+                    label: item.nama_perusahaan,
+                    value: String(item.id_perusahaan ?? ""),
+                }))
+                .filter((o: any) => o.value),
+        ];
+    } catch (err) {
+        console.error("[SiswaPKL] Error fetching perusahaan:", err);
+    }
+}
+
+async function fetchData() {
+    loading.value = true;
+    try {
+        const result = await getPklStudents({
+            page: pagination.value.page,
+            limit: pagination.value.limit,
+            ...buildFilterParams(),
+        });
+
+        if (result?.success) {
+            const { rows, meta } = parsePklRows(result);
+            siswaList.value = rows;
+            pagination.value.total = Number(meta?.total || rows.length);
+        }
+    } catch (err) {
+        console.error("[SiswaPKL] Error fetching:", err);
+        toast.add({
+            title: "Gagal memuat data",
+            description: "Terjadi kesalahan saat memuat siswa PKL.",
+            color: "error",
+        });
+    } finally {
+        loading.value = false;
+    }
+}
+
+// =====================
+// Pagination & filters
+// =====================
+function changePage(page: number) {
+    pagination.value.page = page;
+    fetchData();
+}
+
+function onPageSizeChange() {
+    pagination.value.page = 1;
+    fetchData();
+}
+
+function resetFilters() {
+    filters.value.search = "";
+    filters.value.kelas = ALL;
+    filters.value.perusahaan = ALL;
+    filters.value.guru = ALL;
+    pagination.value.page = 1;
+    fetchData();
+}
+
+// Debounced search
+let searchTimer: ReturnType<typeof setTimeout> | null = null;
+watch(
+    () => filters.value.search,
+    () => {
+        if (searchTimer) clearTimeout(searchTimer);
+        searchTimer = setTimeout(() => {
+            pagination.value.page = 1;
+            fetchData();
+        }, SEARCH_DEBOUNCE_MS);
+    },
+);
+
+watch(
+    () => [filters.value.kelas, filters.value.perusahaan, filters.value.guru],
+    () => {
+        pagination.value.page = 1;
+        fetchData();
+    },
+);
+
+// =====================
+// Detail modal
+// =====================
+function viewDetail(siswa: Siswa) {
+    selectedSiswa.value = siswa;
+    showDetailModal.value = true;
+}
+
+function openMasterSiswa() {
+    if (!selectedSiswa.value) return;
+    navigateTo(`/tata-usaha/master/siswa?focus=${selectedSiswa.value.id_siswa}`);
+}
+
+// =====================
+// Export
+// =====================
 async function collectPklRowsForExport(filteredOnly: boolean) {
     const limit = 200;
     let page = 1;
     let totalPages = 1;
     const collected: Siswa[] = [];
-    const params = normalizePklParams(filteredOnly);
+    const params = filteredOnly
+        ? buildFilterParams()
+        : { search: undefined, id_kelas: undefined, id_perusahaan: undefined, id_guru: undefined };
 
     while (page <= totalPages) {
-        const result = await getPklStudents({
-            page,
-            limit,
-            ...params,
-        });
-
+        const result = await getPklStudents({ page, limit, ...params });
         if (!result?.success) {
             throw new Error(result?.message || "Gagal mengambil data siswa PKL");
         }
-
         const { rows, meta } = parsePklRows(result);
         collected.push(...rows);
 
         const parsedTotalPages = Number(meta?.totalPages || 1);
         const parsedTotal = Number(meta?.total || collected.length);
-
-        if (Number.isFinite(parsedTotalPages) && parsedTotalPages > 0) {
-            totalPages = parsedTotalPages;
-        } else {
-            totalPages = Math.max(1, Math.ceil(parsedTotal / limit));
-        }
-
+        totalPages = Number.isFinite(parsedTotalPages) && parsedTotalPages > 0
+            ? parsedTotalPages
+            : Math.max(1, Math.ceil(parsedTotal / limit));
         page += 1;
     }
-
     return collected;
 }
 
@@ -451,26 +881,19 @@ function mapPklRowsToExport(rows: Siswa[]) {
         NIS: item.nis || "-",
         NISN: item.nisn || "-",
         NAMA: item.nama_siswa || "-",
-        JENIS_KELAMIN:
-            item.jenis_kelamin === "L"
-                ? "Laki-laki"
-                : item.jenis_kelamin === "P"
-                  ? "Perempuan"
-                  : "-",
-        TEMPAT_LAHIR: item.tempat_lahir || "-",
-        TANGGAL_LAHIR: item.tanggal_lahir || "-",
+        JENIS_KELAMIN: item.jenis_kelamin === "L" ? "Laki-laki" : item.jenis_kelamin === "P" ? "Perempuan" : "-",
         KELAS: item.kelas?.nama_kelas || "-",
         JURUSAN: item.kelas?.jurusan?.nama_jurusan || "-",
-        STATUS_SISWA: item.status_siswa || "-",
-        STATUS_PKL: item.pkl_status_label || (item.penempatan?.[0] ? "Sedang PKL" : "Belum PKL"),
-        KELAYAKAN_PKL: item.pkl_eligibility_label || "Belum Siap",
-        ALASAN_KELAYAKAN: item.pkl_eligibility_reasons?.join("; ") || "-",
-        PERUSAHAAN_AKTIF: item.penempatan?.[0]?.perusahaan?.nama_perusahaan || "-",
+        PERUSAHAAN: item.penempatan?.[0]?.perusahaan?.nama_perusahaan || "-",
+        ALAMAT_PERUSAHAAN: item.penempatan?.[0]?.perusahaan?.alamat || "-",
+        GURU_PEMBIMBING: item.penempatan?.[0]?.guru?.nama_guru || "-",
+        NIP_GURU: item.penempatan?.[0]?.guru?.nip || "-",
         TANGGAL_MULAI_PKL: item.penempatan?.[0]?.tanggal_mulai || "-",
         TANGGAL_SELESAI_PKL: item.penempatan?.[0]?.tanggal_selesai || "-",
-        ALAMAT: item.alamat || "-",
+        TAHUN_AJARAN: item.penempatan?.[0]?.tahun_ajaran?.nama_tahun_ajaran || "-",
         NO_HP: item.no_hp || "-",
         EMAIL: item.email || "-",
+        ALAMAT: item.alamat || "-",
     }));
 }
 
@@ -478,174 +901,64 @@ async function downloadPklExport(rows: Siswa[], prefix: string) {
     const XLSX = await import("xlsx").then((m) => m.default || m);
     const worksheet = XLSX.utils.json_to_sheet(mapPklRowsToExport(rows));
     const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Data Siswa");
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Siswa PKL");
 
     const now = new Date();
-    const pad = (num: number) => String(num).padStart(2, "0");
+    const pad = (n: number) => String(n).padStart(2, "0");
     const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`;
-
     XLSX.writeFile(workbook, `${prefix}_${stamp}.xlsx`);
 }
 
 async function exportFilteredData() {
+    exporting.value = true;
     try {
         const rows = await collectPklRowsForExport(true);
-
         if (!rows.length) {
-            toast.add({
-                title: "Tidak ada data",
-                description: "Tidak ada data siswa PKL sesuai filter untuk diunduh.",
-                color: "warning",
-            });
+            toast.add({ title: "Tidak ada data", description: "Tidak ada data sesuai filter.", color: "warning" });
             return;
         }
-
-        await downloadPklExport(rows, "Data_Siswa_PKL_Filtered");
-
+        await downloadPklExport(rows, "Siswa_PKL_Filter");
         toast.add({
             title: "Unduh berhasil",
-            description: `${rows.length} data siswa PKL (hasil filter) berhasil diunduh.`,
+            description: `${rows.length} data siswa PKL berhasil diunduh.`,
             color: "success",
         });
-    } catch (error: any) {
-        console.error("[SiswaPKL] Error export filtered:", error);
-        toast.add({
-            title: "Gagal mengunduh",
-            description: error?.message || "Terjadi kesalahan saat mengunduh data terpilih.",
-            color: "error",
-        });
+    } catch (err: any) {
+        toast.add({ title: "Gagal mengunduh", description: err?.message || "Terjadi kesalahan.", color: "error" });
+    } finally {
+        exporting.value = false;
     }
 }
 
 async function exportAllData() {
+    exporting.value = true;
     try {
         const rows = await collectPklRowsForExport(false);
-
         if (!rows.length) {
-            toast.add({
-                title: "Tidak ada data",
-                description: "Data siswa PKL tidak tersedia untuk backup.",
-                color: "warning",
-            });
+            toast.add({ title: "Tidak ada data", description: "Data siswa PKL tidak tersedia.", color: "warning" });
             return;
         }
-
         await downloadPklExport(rows, "Backup_Siswa_PKL");
-
         toast.add({
             title: "Backup berhasil",
-            description: `${rows.length} data siswa PKL berhasil diunduh sebagai backup.`,
+            description: `${rows.length} data siswa PKL diunduh sebagai backup.`,
             color: "success",
         });
-    } catch (error: any) {
-        console.error("[SiswaPKL] Error export all:", error);
-        toast.add({
-            title: "Gagal backup",
-            description: error?.message || "Terjadi kesalahan saat mengunduh backup data.",
-            color: "error",
-        });
-    }
-}
-
-function getPKLStatusColor(status?: Siswa["pkl_status"]) {
-    if (status === "placed") return "info";
-    return "neutral";
-}
-
-function getEligibilityColor(status?: Siswa["pkl_eligibility_status"]) {
-    switch (status) {
-        case "siap":
-            return "success";
-        case "sedang_pkl":
-            return "info";
-        default:
-            return "warning";
-    }
-}
-
-async function fetchKelasOptions() {
-    try {
-        const result = await getAllKelas({ page: 1, limit: 200 });
-        if (!result.success || !result.data) {
-            return;
-        }
-
-        const rows = Array.isArray(result.data)
-            ? result.data
-            : result.data.data || [];
-
-        const mappedKelasOptions = rows
-            .map((item) => ({
-                label: item.nama_kelas,
-                value: String(item.id_kelas ?? "").trim(),
-            }))
-            .filter((item) => item.value.length > 0);
-
-        kelasOptions.value = [
-            { label: "Semua Kelas", value: ALL_FILTER_VALUE },
-            ...mappedKelasOptions,
-        ];
-    } catch (error) {
-        console.error("[SiswaPKL] Error fetching kelas:", error);
-    }
-}
-
-async function fetchData() {
-    loading.value = true;
-    try {
-        const selectedKelas = filters.value.kelas;
-
-        const result = await getPklStudents({
-            page: pagination.value.page,
-            limit: pagination.value.limit,
-            id_kelas:
-                selectedKelas && selectedKelas !== ALL_FILTER_VALUE
-                    ? selectedKelas
-                    : undefined,
-            search: filters.value.search || undefined,
-        });
-
-        if (result.success) {
-            const { rows, meta } = parsePklRows(result);
-            siswaList.value = rows;
-            pagination.value.total = Number(meta?.total || rows.length);
-        }
-    } catch (err) {
-        console.error("[SiswaPKL] Error fetching:", err);
+    } catch (err: any) {
+        toast.add({ title: "Gagal backup", description: err?.message || "Terjadi kesalahan.", color: "error" });
     } finally {
-        loading.value = false;
+        exporting.value = false;
     }
 }
 
-function formatDate(dateStr: string) {
-    if (!dateStr) return "-";
-    return new Date(dateStr).toLocaleDateString('id-ID', {
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric'
-    });
-}
-
-function viewDetail(siswa: Siswa) {
-    selectedSiswa.value = siswa;
-    showDetailModal.value = true;
-}
-
-function changePage(page: number) {
-    pagination.value.page = page;
-    fetchData();
-}
-
-watch(
-    () => filters.value.kelas,
-    () => {
-        pagination.value.page = 1;
-        fetchData();
-    },
-);
-
+// =====================
+// Init
+// =====================
 onMounted(() => {
+    fetchStats();
     fetchKelasOptions();
+    fetchGuruOptions();
+    fetchPerusahaanOptions();
     fetchData();
 });
 

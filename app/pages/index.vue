@@ -139,7 +139,7 @@ useHead({
         {
             name: "description",
             content:
-                "Sistem Informasi Manajemen Praktik Kerja Industri - SMK Negeri 2 Wonogiri",
+                "SIM Prakerin SMK Negeri 2 Wonogiri untuk mengelola pengajuan, penempatan, absensi, logbook, monitoring guru, persuratan, dan arsip PKL secara terintegrasi.",
         },
     ],
 });

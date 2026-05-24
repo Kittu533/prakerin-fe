@@ -14,6 +14,26 @@ const DEFAULT_JENIS_DOKUMEN = DOC_TUGAS;
 const MAX_LOCATION_LENGTH = 200;
 const MAX_WAKTU_LENGTH = 100;
 
+interface PreviewSuratData {
+  jenisDokumen: string;
+  badge: string;
+  nomorSurat: string;
+  tanggalSurat: string;
+  tujuanLabel: string;
+  siswa: Array<{
+    nama: string;
+    nis: string;
+    kelas: string;
+  }>;
+  keperluan: string;
+  keteranganTambahan: string;
+  tanggalKegiatan: string;
+  tempat: string;
+  alamat: string;
+  waktuJam: string;
+  penandatangan: string;
+}
+
 function createDefaultForm() {
   return {
     jenis_dokumen: DEFAULT_JENIS_DOKUMEN,
@@ -59,7 +79,9 @@ export function useSuratKesiswaanPage() {
   const loadingSuratMasuk = ref(false);
   const loadingGuru = ref(false);
   const saving = ref(false);
+  const previewSubmitting = ref(false);
   const showDetailModal = ref(false);
+  const showPreviewModal = ref(false);
   const isEditing = ref(false);
   const isFormExpanded = ref(true);
   const isMonitoringExpanded = ref(false);
@@ -183,10 +205,7 @@ export function useSuratKesiswaanPage() {
 
   const submitButtonLabel = computed(() => {
     if (isEditing.value) return "UPDATE DATA SURAT";
-    if (isDispensasiDocument.value) return "GENERATE & CATAT DISPENSASI";
-    if (isKeteranganSiswaDocument.value) return "GENERATE SURAT KETERANGAN SISWA";
-    if (isKeteranganAlumniDocument.value) return "GENERATE SURAT KETERANGAN ALUMNI";
-    return "GENERATE & CATAT SURAT TUGAS";
+    return "GENERATE DOCX & PDF";
   });
 
   const submitHelpText = computed(() => {
@@ -200,6 +219,50 @@ export function useSuratKesiswaanPage() {
   const activeDocumentCard = computed(() =>
     jenisDokumenCards.find((item) => item.value === form.value.jenis_dokumen) || jenisDokumenCards[0],
   );
+
+  const previewSuratData = computed<PreviewSuratData>(() => {
+    const tanggalKegiatan = form.value.tgl_selesai
+      ? `${formatDate(form.value.tgl_mulai)} s/d ${formatDate(form.value.tgl_selesai)}`
+      : formatDate(form.value.tgl_mulai);
+    const selectedKeperluanSiswa = keperluanSiswaOptions.find((item) => item.value === form.value.keperluan_keterangan);
+    const selectedKeperluanAlumni = keperluanAlumniOptions.find((item) => item.value === form.value.keperluan_alumni);
+    const selectedJenisDispensasi = jenisDispensasiOptions.find((item) => item.value === form.value.jenis_dispensasi);
+    const penandatanganOption = guruPenandatanganOptions.value.find((item) => item.value === form.value.penandatangan_guru_id);
+    const penandatangan = penandatanganOption?.label?.replace(/\s+-\s+[^-]+$/, "") || "-";
+
+    let keperluan = form.value.keperluan;
+    if (isDispensasiDocument.value) {
+      keperluan = `${selectedJenisDispensasi?.label || "Dispensasi"} - ${form.value.alasan_dispensasi}`;
+    } else if (isKeteranganSiswaDocument.value) {
+      keperluan = form.value.keperluan_keterangan === "lainnya"
+        ? form.value.keperluan_lainnya
+        : selectedKeperluanSiswa?.label || "-";
+    } else if (isKeteranganAlumniDocument.value) {
+      keperluan = form.value.keperluan_alumni === "lainnya"
+        ? form.value.keperluan_lainnya
+        : selectedKeperluanAlumni?.label || "-";
+    }
+
+    return {
+      jenisDokumen: activeDocumentCard.value.label,
+      badge: activeDocumentCard.value.badge,
+      nomorSurat: "Akan dibuat otomatis",
+      tanggalSurat: formatDate(new Date().toISOString()),
+      tujuanLabel: selectedPersonLabel.value,
+      siswa: selectedSiswa.value.map((siswa) => ({
+        nama: siswa.nama_siswa || "-",
+        nis: siswa.nis || "-",
+        kelas: siswa.kelas?.nama_kelas || "-",
+      })),
+      keperluan: keperluan || "-",
+      keteranganTambahan: form.value.keterangan_tambahan || "-",
+      tanggalKegiatan: showDateSection.value ? tanggalKegiatan : "-",
+      tempat: form.value.tempat || "-",
+      alamat: form.value.alamat || "-",
+      waktuJam: form.value.waktu_jam || "-",
+      penandatangan,
+    };
+  });
 
   function getJenisSuratLabel(jenis?: string): string {
     switch (jenis) {
@@ -571,6 +634,32 @@ export function useSuratKesiswaanPage() {
     selectedSiswa.value = [];
     isEditing.value = false;
     selectedSurat.value = null;
+    showPreviewModal.value = false;
+  }
+
+  async function openPreview() {
+    if (isEditing.value) {
+      await handleGenerate();
+      return;
+    }
+
+    if (!(await validateForm())) return;
+    blurActiveElement();
+    showPreviewModal.value = true;
+  }
+
+  function closePreview() {
+    showPreviewModal.value = false;
+  }
+
+  async function confirmGenerateFromPreview() {
+    previewSubmitting.value = true;
+    showPreviewModal.value = false;
+    try {
+      await handleGenerate();
+    } finally {
+      previewSubmitting.value = false;
+    }
   }
 
   async function handleGenerate() {
@@ -796,7 +885,9 @@ export function useSuratKesiswaanPage() {
     loadingSuratMasuk,
     loadingGuru,
     saving,
+    previewSubmitting,
     showDetailModal,
+    showPreviewModal,
     isEditing,
     isFormExpanded,
     isMonitoringExpanded,
@@ -819,6 +910,7 @@ export function useSuratKesiswaanPage() {
     columns,
     filteredSiswaList,
     activeDocumentCard,
+    previewSuratData,
     isTugasDocument,
     isDispensasiDocument,
     isKeteranganSiswaDocument,
@@ -838,6 +930,9 @@ export function useSuratKesiswaanPage() {
     selectAllSiswa,
     fetchData,
     resetForm,
+    openPreview,
+    closePreview,
+    confirmGenerateFromPreview,
     handleGenerate,
     viewDetail,
     editSurat,

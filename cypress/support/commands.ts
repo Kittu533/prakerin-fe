@@ -11,12 +11,10 @@ type RoleConfig = {
   name: string;
 };
 
-const API_URL = Cypress.env("apiUrl") || "http://localhost:3000/api";
-
 const roleConfigs: Record<TestRole, RoleConfig> = {
   admin: {
     identifier: "admin",
-    password: "admin123",
+    password: Cypress.env("adminPassword") || "",
     dashboardPath: "/admin",
     entityId: "ADMIN-SYSTEM-DEFAULT",
     entityType: "admin",
@@ -24,7 +22,7 @@ const roleConfigs: Record<TestRole, RoleConfig> = {
   },
   tata_usaha: {
     identifier: "199001012020121001",
-    password: "tatausaha123",
+    password: Cypress.env("tatausahaPassword") || "",
     dashboardPath: "/tata-usaha",
     entityId: "TU-DEFAULT-1",
     entityType: "tata_usaha",
@@ -32,7 +30,7 @@ const roleConfigs: Record<TestRole, RoleConfig> = {
   },
   guru: {
     identifier: Cypress.env("seededGuruIdentifier") || "198501012010011001",
-    password: Cypress.env("seededGuruPassword") || "guru123",
+    password: Cypress.env("seededGuruPassword") || "",
     dashboardPath: "/guru",
     entityId: "guru-debug-1",
     entityType: "guru",
@@ -40,7 +38,7 @@ const roleConfigs: Record<TestRole, RoleConfig> = {
   },
   siswa: {
     identifier: "2601001",
-    password: "2601001",
+    password: Cypress.env("siswaPassword") || "",
     dashboardPath: "/siswa",
     entityId: "siswa-debug-1",
     entityType: "siswa",
@@ -280,23 +278,37 @@ function stubSiswaDashboard() {
   }).as("siswaPenempatan");
 }
 
+/**
+ * Helper internal: stub /auth/refresh dengan token untuk role tertentu.
+ * Dipanggil otomatis oleh seedSession dan loginAs.
+ * Bisa juga dipanggil manual di test yang butuh kontrol lebih atas refresh stub.
+ */
+function stubRefreshToken(role: TestRole, token: string) {
+  cy.intercept("POST", "**/auth/refresh", {
+    statusCode: 200,
+    body: {
+      success: true,
+      message: "Token refreshed",
+      data: {
+        accessToken: token,
+        refreshToken: `refresh-${role}-stub`,
+      },
+    },
+  }).as(`refresh-${role}`);
+}
+
 function setAuthCookies(role: TestRole) {
-  const config = roleConfigs[role];
   const token = createDebugJwt(role);
   const profile = getProfile(role);
-  const authUser = {
-    id: config.entityId,
-    identifier: config.identifier,
-    nama: config.name,
-    role,
-  };
 
-  cy.setCookie("token", token);
-  cy.setCookie("profile", JSON.stringify(profile));
-  cy.setCookie("auth_user", JSON.stringify(authUser));
-  cy.window().then((win) => {
-    win.localStorage.setItem("token", token);
-    win.localStorage.setItem("profile", JSON.stringify(profile));
+  // Strategi: "Access Token in Memory"
+  // - Tidak lagi set cookie "token" atau localStorage "token"
+  // - Stub /auth/refresh agar plugin auth.client.ts mendapat token saat app boot
+  // - Profile cookie di-set untuk initializeProfile() (data display, bukan credential)
+  stubRefreshToken(role, token);
+
+  cy.setCookie("profile", JSON.stringify(profile), {
+    sameSite: "strict",
   });
 }
 
@@ -320,9 +332,10 @@ Cypress.Commands.add("stubDashboard", (role: TestRole) => {
 });
 
 Cypress.Commands.add("seedSession", (role: TestRole) => {
+  // Stub dashboard APIs dan refresh endpoint sebelum visit
   cy.stubDashboard(role);
+  setAuthCookies(role); // intercept /auth/refresh harus dipasang sebelum visit
   cy.visit("/");
-  setAuthCookies(role);
 });
 
 Cypress.Commands.add("waitForHydration", () => {
@@ -334,7 +347,10 @@ Cypress.Commands.add("loginAs", (role: TestRole) => {
   const token = createDebugJwt(role);
   const profile = getProfile(role);
 
+  // Stub dashboard APIs
   cy.stubDashboard(role);
+
+  // Stub /auth/login — untuk proses submit form
   cy.intercept("POST", "**/auth/login", {
     statusCode: 200,
     body: {
@@ -347,6 +363,13 @@ Cypress.Commands.add("loginAs", (role: TestRole) => {
       },
     },
   }).as(`login-${role}`);
+
+  // Stub /auth/refresh — untuk plugin auth.client.ts jika test melakukan
+  // cy.visit() ke halaman lain setelah loginAs (full page nav = plugin re-run)
+  stubRefreshToken(role, token);
+
+  // Set profile cookie agar initializeProfile() di plugin punya data display
+  cy.setCookie("profile", JSON.stringify(profile), { sameSite: "strict" });
 
   cy.visit("/login");
   cy.waitForHydration();

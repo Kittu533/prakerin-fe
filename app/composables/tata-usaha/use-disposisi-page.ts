@@ -461,18 +461,19 @@ export function useDisposisiPage() {
     }
   }
 
-  async function setStatus(disposisi: Disposisi, status: DisposisiStatus) {
+  async function setStatus(disposisi: Disposisi, status: DisposisiStatus, catatan?: string) {
     blurActiveElement();
-    const confirmed = await showConfirmation(
-      "Ubah status disposisi",
-      `Status disposisi akan diubah menjadi "${status.replaceAll("_", " ")}". Lanjutkan?`,
-    );
 
-    if (!confirmed.isConfirmed) {
-      return;
+    // Kalau selesai dengan catatan, langsung proses tanpa konfirmasi tambahan (modal sudah handle)
+    if (status !== "selesai") {
+      const confirmed = await showConfirmation(
+        "Ubah status disposisi",
+        `Status disposisi akan diubah menjadi "${status.replaceAll("_", " ")}". Lanjutkan?`,
+      );
+      if (!confirmed.isConfirmed) return;
     }
 
-    const result = await updateStatus(disposisi.id, status);
+    const result = await updateStatus(disposisi.id, status, catatan);
     if (!result.success) {
       blurActiveElement();
       await showError("Gagal memperbarui status", result.message, {

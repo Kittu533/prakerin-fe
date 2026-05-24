@@ -51,15 +51,30 @@
     <div v-if="activeTab === 'absensi'" class="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
       <div class="flex items-start justify-between gap-4">
         <div>
-          <h2 class="font-semibold text-slate-900">Absensi Sesuai Lokasi Magang</h2>
-          <p class="text-sm text-slate-500 mt-1">Sistem memverifikasi posisi GPS dengan lokasi perusahaan.</p>
+          <h2 class="font-semibold text-slate-900">Absensi Harian PKL</h2>
+          <p class="text-sm text-slate-500 mt-1">Pilih hadir jika berada di lokasi magang, atau izin/sakit jika tidak masuk hari ini.</p>
         </div>
-        <UBadge :color="withinRange ? 'success' : 'warning'" variant="subtle">
+        <UBadge v-if="attendanceForm.status_absensi === 'hadir'" :color="withinRange ? 'success' : 'warning'" variant="subtle">
           {{ withinRange ? 'Dalam radius' : 'Di luar radius' }}
         </UBadge>
       </div>
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <button
+          v-for="option in attendanceStatusOptions"
+          :key="option.value"
+          type="button"
+          class="rounded-xl border p-3 text-left transition-colors"
+          :class="attendanceForm.status_absensi === option.value ? option.activeClass : 'border-slate-200 bg-white hover:bg-slate-50'"
+          :disabled="!!todayAttendance"
+          @click="attendanceForm.status_absensi = option.value"
+        >
+          <p class="font-semibold text-slate-900">{{ option.label }}</p>
+          <p class="mt-1 text-xs text-slate-500">{{ option.description }}</p>
+        </button>
+      </div>
+
+      <div v-if="attendanceForm.status_absensi === 'hadir'" class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
         <div class="rounded-lg bg-slate-50 p-3">
           <p class="text-slate-500">Lokasi perusahaan</p>
           <p class="font-medium text-slate-900">{{ officeLocationText }}</p>
@@ -70,19 +85,31 @@
         </div>
       </div>
 
+      <UFormField v-else label="Alasan tidak hadir" required>
+        <UTextarea
+          v-model="attendanceForm.keterangan"
+          :rows="3"
+          placeholder="Contoh: Sakit demam dan sedang istirahat di rumah."
+          class="w-full"
+          :disabled="!!todayAttendance"
+        />
+      </UFormField>
+
       <UAlert
         v-if="todayAttendance"
-        color="success"
+        :color="todayAttendance.status_absensi === 'hadir' ? 'success' : 'warning'"
         variant="soft"
         title="Absensi hari ini sudah tercatat"
-        :description="`Waktu masuk: ${formatAttendanceTime(todayAttendance.waktu_masuk)}. Lanjut ke langkah logbook.`"
+        :description="todayAttendance.status_absensi === 'hadir'
+          ? `Waktu masuk: ${formatAttendanceTime(todayAttendance.waktu_masuk)}. Lanjut ke langkah logbook.`
+          : `Status: ${attendanceLabel(todayAttendance.status_absensi)}. Logbook dan selfie tidak diperlukan untuk status ini.`"
       />
 
       <div class="flex gap-3">
         <UButton color="primary" :loading="submittingAbsensi" :disabled="!canSubmitAbsensi" @click="submitAbsensi">
-          Absen Sekarang
+          {{ submitAbsensiLabel }}
         </UButton>
-        <UButton color="neutral" variant="outline" @click="refreshLocation">Refresh Lokasi</UButton>
+        <UButton v-if="attendanceForm.status_absensi === 'hadir'" color="neutral" variant="outline" @click="refreshLocation">Refresh Lokasi</UButton>
       </div>
     </div>
 
@@ -98,6 +125,14 @@
         variant="soft"
         title="Absensi belum selesai"
         description="Selesaikan langkah absensi dulu sebelum isi logbook."
+      />
+
+      <UAlert
+        v-else-if="todayAttendance.status_absensi !== 'hadir'"
+        color="warning"
+        variant="soft"
+        title="Logbook tidak diperlukan"
+        description="Logbook hanya dibuat saat siswa hadir. Status izin/sakit hari ini sudah tercatat di absensi."
       />
 
       <UAlert
@@ -286,6 +321,32 @@ const penempatan = ref<any>(null)
 const todayAttendance = ref<SiswaAbsensi | null>(null)
 const todayLogbook = ref<SiswaLogbook | null>(null)
 
+const attendanceForm = reactive({
+  status_absensi: 'hadir' as 'hadir' | 'izin' | 'sakit',
+  keterangan: '',
+})
+
+const attendanceStatusOptions = [
+  {
+    value: 'hadir' as const,
+    label: 'Hadir',
+    description: 'Masuk PKL dan validasi lokasi GPS.',
+    activeClass: 'border-sky-500 bg-sky-50',
+  },
+  {
+    value: 'izin' as const,
+    label: 'Izin',
+    description: 'Tidak masuk dengan izin/keterangan.',
+    activeClass: 'border-amber-500 bg-amber-50',
+  },
+  {
+    value: 'sakit' as const,
+    label: 'Sakit',
+    description: 'Tidak masuk karena kondisi kesehatan.',
+    activeClass: 'border-blue-500 bg-blue-50',
+  },
+]
+
 const logbookForm = reactive({
   judul: '',
   deskripsi: '',
@@ -356,19 +417,27 @@ const distanceText = computed(() => {
 })
 
 const hasSelfieToday = computed(() => !!todayAttendance.value?.foto_absensi)
+const hasPresentAttendanceToday = computed(() => todayAttendance.value?.status_absensi === 'hadir')
+
+const submitAbsensiLabel = computed(() => {
+  if (attendanceForm.status_absensi === 'izin') return 'Simpan Izin'
+  if (attendanceForm.status_absensi === 'sakit') return 'Simpan Sakit'
+  return 'Absen Sekarang'
+})
 
 const canSubmitAbsensi = computed(() => {
   if (todayAttendance.value) return false
   if (!penempatan.value) return false
+  if (attendanceForm.status_absensi !== 'hadir') return attendanceForm.keterangan.trim().length >= 5
   if (!userCoords.value) return false
   return withinRange.value
 })
 
 const canSubmitLogbook = computed(() => {
-  return !!todayAttendance.value && !todayLogbook.value && !!logbookForm.judul.trim() && !!logbookForm.deskripsi.trim()
+  return hasPresentAttendanceToday.value && !todayLogbook.value && !!logbookForm.judul.trim() && !!logbookForm.deskripsi.trim()
 })
 
-const canStartSelfie = computed(() => !!todayAttendance.value && !!todayLogbook.value)
+const canStartSelfie = computed(() => hasPresentAttendanceToday.value && !!todayLogbook.value)
 
 const canSubmitSelfie = computed(() => {
   return canStartSelfie.value && !hasSelfieToday.value && !!selfieFile.value && selfieChecklist.value
@@ -552,19 +621,22 @@ const loadTodayLogbook = async () => {
 }
 
 const submitAbsensi = async () => {
-  if (!penempatan.value?.id_penempatan || !userCoords.value) return
+  if (!penempatan.value?.id_penempatan) return
+  if (attendanceForm.status_absensi === 'hadir' && !userCoords.value) return
 
   submittingAbsensi.value = true
   try {
     const payload = {
       id_penempatan: penempatan.value.id_penempatan,
       tanggal: today.value,
-      waktu_masuk: currentTime.value,
-      status_absensi: 'hadir' as const,
-      metode_absensi: 'gps' as const,
-      latitude: userCoords.value[0],
-      longitude: userCoords.value[1],
-      keterangan: 'Absensi melalui flow harian siswa',
+      waktu_masuk: attendanceForm.status_absensi === 'hadir' ? currentTime.value : undefined,
+      status_absensi: attendanceForm.status_absensi,
+      metode_absensi: attendanceForm.status_absensi === 'hadir' ? 'gps' as const : 'manual' as const,
+      latitude: attendanceForm.status_absensi === 'hadir' ? userCoords.value?.[0] : undefined,
+      longitude: attendanceForm.status_absensi === 'hadir' ? userCoords.value?.[1] : undefined,
+      keterangan: attendanceForm.status_absensi === 'hadir'
+        ? 'Absensi melalui flow harian siswa'
+        : attendanceForm.keterangan.trim(),
     }
 
     const res = await absensiApi.create(payload)
@@ -575,10 +647,21 @@ const submitAbsensi = async () => {
 
     toast.add({ title: 'Absensi berhasil', color: 'success' })
     await loadTodayAttendance()
-    activeTab.value = 'logbook'
+    activeTab.value = attendanceForm.status_absensi === 'hadir' ? 'logbook' : 'absensi'
   } finally {
     submittingAbsensi.value = false
   }
+}
+
+function attendanceLabel(status?: string) {
+  const labels: Record<string, string> = {
+    hadir: 'Hadir',
+    izin: 'Izin',
+    sakit: 'Sakit',
+    alpa: 'Alpa',
+    alpha: 'Alpa',
+  }
+  return status ? labels[status] || status : '-'
 }
 
 const submitLogbook = async () => {

@@ -53,6 +53,10 @@ export interface Disposisi {
   prioritas_label: string;
   status: DisposisiStatus;
   status_label: string;
+  // Tracking tindak lanjut (F-05)
+  diselesaikan_oleh?: string | null;
+  diselesaikan_pada?: string | null;
+  catatan_penyelesaian?: string | null;
   created_at?: string;
   updated_at?: string;
   surat_masuk?: {
@@ -413,13 +417,14 @@ export function useDisposisi() {
   async function updateStatus(
     id: string,
     status: DisposisiStatus,
+    catatan_penyelesaian?: string,
   ): Promise<ApiResult<Disposisi>> {
     const result = await safeFetchData<any>(
       "TataUsahaService",
       `/disposisi/${id}/status`,
       {
         method: "PATCH",
-        data: { status },
+        data: { status, catatan_penyelesaian },
       },
     );
 

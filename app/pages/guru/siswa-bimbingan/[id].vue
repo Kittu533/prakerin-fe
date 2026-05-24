@@ -380,6 +380,24 @@
                                                         >
                                                             {{ row.absensi.keterangan }}
                                                         </p>
+                                                        <UBadge
+                                                            v-if="latestAbsensiCorrection(row.absensi)?.status_persetujuan === 'menunggu'"
+                                                            class="mt-2"
+                                                            color="warning"
+                                                            variant="soft"
+                                                            size="xs"
+                                                        >
+                                                            Koreksi: {{ getAbsensiLabel(latestAbsensiCorrection(row.absensi)?.requested_status) }}
+                                                        </UBadge>
+                                                        <UBadge
+                                                            v-else-if="latestAbsensiCorrection(row.absensi)?.status_persetujuan === 'ditolak'"
+                                                            class="mt-2"
+                                                            color="error"
+                                                            variant="soft"
+                                                            size="xs"
+                                                        >
+                                                            Koreksi ditolak
+                                                        </UBadge>
                                                     </div>
                                                 </div>
                                             </td>
@@ -418,7 +436,7 @@
                                                         {{ getRiwayatCompletion(row).label }}
                                                     </UBadge>
                                                     <UBadge
-                                                        v-if="row.absensi?.validasi_guru"
+                                                        v-if="row.absensi?.validasi_guru && canValidateAbsensi(row.absensi)"
                                                         color="success"
                                                         variant="soft"
                                                         size="xs"
@@ -466,7 +484,7 @@
                                                         Detail
                                                     </UButton>
                                                     <UButton
-                                                        v-if="row.absensi && !row.absensi.validasi_guru"
+                                                        v-if="row.absensi && !row.absensi.validasi_guru && canValidateAbsensi(row.absensi)"
                                                         size="xs"
                                                         color="success"
                                                         variant="soft"
@@ -476,6 +494,31 @@
                                                         <Icon name="lucide:badge-check" class="mr-1 h-3 w-3" />
                                                         Validasi
                                                     </UButton>
+                                                    <div
+                                                        v-if="latestAbsensiCorrection(row.absensi)?.status_persetujuan === 'menunggu'"
+                                                        class="flex flex-col items-stretch gap-2"
+                                                    >
+                                                        <UButton
+                                                            size="xs"
+                                                            color="success"
+                                                            variant="soft"
+                                                            :loading="actionLoading === `koreksi-approve:${latestAbsensiCorrection(row.absensi)?.id_koreksi}`"
+                                                            @click="approveAbsensiCorrection(latestAbsensiCorrection(row.absensi))"
+                                                        >
+                                                            <Icon name="lucide:check" class="mr-1 h-3 w-3" />
+                                                            Setujui Koreksi
+                                                        </UButton>
+                                                        <UButton
+                                                            size="xs"
+                                                            color="error"
+                                                            variant="soft"
+                                                            :loading="actionLoading === `koreksi-reject:${latestAbsensiCorrection(row.absensi)?.id_koreksi}`"
+                                                            @click="rejectAbsensiCorrection(latestAbsensiCorrection(row.absensi))"
+                                                        >
+                                                            <Icon name="lucide:x" class="mr-1 h-3 w-3" />
+                                                            Tolak Koreksi
+                                                        </UButton>
+                                                    </div>
                                                     <div
                                                         v-if="row.logbook?.status_persetujuan === 'menunggu'"
                                                         class="flex flex-col items-stretch gap-2"
@@ -898,6 +941,54 @@ async function validateAbsensi(absensi: any) {
     }
 }
 
+function latestAbsensiCorrection(absensi: any) {
+    return absensi?.koreksi?.[0] || null;
+}
+
+async function approveAbsensiCorrection(koreksi: any) {
+    if (!koreksi?.id_koreksi) return;
+
+    actionLoading.value = `koreksi-approve:${koreksi.id_koreksi}`;
+    try {
+        await guruApi.approveAbsensiCorrection(koreksi.id_koreksi);
+        toast.add({
+            title: "Koreksi absensi disetujui",
+            color: "success",
+        });
+        await loadAbsensi();
+    } catch (error: any) {
+        toast.add({
+            title: "Gagal menyetujui koreksi",
+            description: error?.message || "Koreksi absensi tidak berhasil disetujui",
+            color: "error",
+        });
+    } finally {
+        actionLoading.value = "";
+    }
+}
+
+async function rejectAbsensiCorrection(koreksi: any) {
+    if (!koreksi?.id_koreksi) return;
+
+    actionLoading.value = `koreksi-reject:${koreksi.id_koreksi}`;
+    try {
+        await guruApi.rejectAbsensiCorrection(koreksi.id_koreksi);
+        toast.add({
+            title: "Koreksi absensi ditolak",
+            color: "success",
+        });
+        await loadAbsensi();
+    } catch (error: any) {
+        toast.add({
+            title: "Gagal menolak koreksi",
+            description: error?.message || "Koreksi absensi tidak berhasil ditolak",
+            color: "error",
+        });
+    } finally {
+        actionLoading.value = "";
+    }
+}
+
 async function approveLogbook(logbook: any) {
     if (!logbook?.id_logbook) return;
 
@@ -1091,6 +1182,7 @@ function getAbsensiColor(
         hadir: "success",
         izin: "warning",
         sakit: "info",
+        alpa: "error",
         alpha: "error",
     };
     return colors[status || ""] || "neutral";
@@ -1101,7 +1193,8 @@ function getAbsensiLabel(status?: string) {
         hadir: "Hadir",
         izin: "Izin",
         sakit: "Sakit",
-        alpha: "Alpha",
+        alpa: "Alpa",
+        alpha: "Alpa",
     };
     return labels[status || ""] || status || "Belum absen";
 }
@@ -1111,6 +1204,7 @@ function getAbsensiIcon(status?: string) {
         hadir: "lucide:check-circle",
         izin: "lucide:clock",
         sakit: "lucide:heart-pulse",
+        alpa: "lucide:x-circle",
         alpha: "lucide:x-circle",
     };
     return icons[status || ""] || "lucide:circle";
@@ -1121,9 +1215,15 @@ function getAbsensiIconClass(status?: string) {
         hadir: "bg-green-100 text-green-600",
         izin: "bg-yellow-100 text-yellow-600",
         sakit: "bg-blue-100 text-blue-600",
+        alpa: "bg-red-100 text-red-600",
         alpha: "bg-red-100 text-red-600",
     };
     return classes[status || ""] || "bg-slate-100 text-slate-600";
+}
+
+function canValidateAbsensi(absensi?: any) {
+    const status = absensi?.status_absensi;
+    return Boolean(absensi) && status !== "alpa" && status !== "alpha";
 }
 
 function getRiwayatCompletion(row: {

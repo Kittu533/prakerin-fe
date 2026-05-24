@@ -741,6 +741,11 @@ useHead({ title: "Input Manual Penempatan | Admin" });
                             </label>
                             <USelectMenu v-model="formData.perusahaan_id" :items="perusahaanOptions" value-key="value"
                                 placeholder="Pilih perusahaan" size="lg" class="w-full" />
+                            <!-- Info: dropdown sudah difilter hanya perusahaan dengan MoU aktif -->
+                            <p class="mt-1.5 text-xs text-slate-400">
+                                <Icon name="lucide:info" class="w-3 h-3 inline mr-1" />
+                                Hanya menampilkan perusahaan dengan MoU aktif dan dokumen lengkap.
+                            </p>
                         </div>
 
                         <!-- Guru Pembimbing -->

@@ -46,24 +46,16 @@ export function useAuth() {
       );
 
       if (response.success && response.data) {
-        dataStore.setToken(response.data.accessToken, "");
+        // Access token disimpan HANYA di memory (Pinia)
+        dataStore.setToken(response.data.accessToken);
         dataStore.setProfile(response.data.user);
 
-        console.debug("[useAuth] Login successful:", {
-          role: response.data.user.role,
-          entity_id: response.data.user.entity_id,
-          entity_type: response.data.user.entity_type,
-          identifier: response.data.user.identifier,
-        });
-
-        // Verify profile was set correctly
-        setTimeout(() => {
-          console.debug("[useAuth] Profile verification:", {
-            storeProfile: dataStore.profile,
-            localStorageProfile: localStorage.getItem("profile"),
-            storeToken: !!dataStore.token,
+        if (import.meta.dev) {
+          console.debug("[useAuth] Login successful:", {
+            role: response.data.user.role,
+            entity_type: response.data.user.entity_type,
           });
-        }, 100);
+        }
 
         return {
           success: true,
@@ -112,13 +104,11 @@ export function useAuth() {
 
     // Build user object from JWT payload
     return {
-      id: dataStore.jwtPayload.id,
-      entity_id: dataStore.jwtPayload.entity_id,
+      id: Number(dataStore.jwtPayload.id),
+      entity_id: Number(dataStore.jwtPayload.entity_id),
       entity_type: dataStore.jwtPayload.entity_type,
       identifier: dataStore.jwtPayload.identifier,
       role: dataStore.jwtPayload.role as UserRole,
-      name: dataStore.profile?.name || "",
-      email: dataStore.profile?.email || "",
     };
   }
 
@@ -155,7 +145,8 @@ export function useAuth() {
       );
 
       if (response.success && response.data) {
-        dataStore.setToken(response.data.accessToken, "");
+        // Perbarui token di memory saja
+        dataStore.setToken(response.data.accessToken);
         return true;
       }
 
