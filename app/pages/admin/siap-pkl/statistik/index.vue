@@ -353,7 +353,7 @@ onMounted(() => {
 
     <!-- Footer -->
     <div class="text-center py-4">
-      <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">TIM KEMITRAAN &copy; 2026 | SMKN 7 SEMARANG</p>
+      <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">SIM PRAKERIN &copy; 2026 | SMK NEGERI 2 WONOGIRI</p>
     </div>
   </div>
 </template>

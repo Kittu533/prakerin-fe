@@ -47,6 +47,34 @@ export interface TUCakupanEvent {
   status?: string;
 }
 
+export interface TURekapSurat {
+  periode: {
+    bulan: number;
+    tahun: number;
+    label: string;
+  };
+  surat_masuk: {
+    total: number;
+    belum_ditindaklanjuti: number;
+    sudah_selesai: number;
+  };
+  surat_keluar: {
+    total: number;
+    draft: number;
+    terkirim: number;
+  };
+  disposisi: {
+    total: number;
+    pending: number;
+    selesai: number;
+  };
+  mou_akan_expired: Array<{
+    id_mou: string;
+    perusahaan: string;
+    berakhir: string;
+  }>;
+}
+
 async function safeFetch<T>(
   service: string,
   endpoint: string,
@@ -126,8 +154,31 @@ export function useTUDashboard() {
     });
   }
 
+  async function getRekapSurat(
+    bulan?: number,
+    tahun?: number,
+  ): Promise<{
+    success: boolean;
+    data?: TURekapSurat;
+    message: string;
+  }> {
+    const params = new URLSearchParams();
+    if (bulan) params.append("bulan", bulan.toString());
+    if (tahun) params.append("tahun", tahun.toString());
+
+    const queryString = params.toString();
+    const endpoint = queryString
+      ? `/tu/dashboard/rekap-surat?${queryString}`
+      : "/tu/dashboard/rekap-surat";
+
+    return safeFetch<TURekapSurat>("TataUsahaService", endpoint, {
+      method: "GET",
+    });
+  }
+
   return {
     getStats,
     getCalendarEvents,
+    getRekapSurat,
   };
 }

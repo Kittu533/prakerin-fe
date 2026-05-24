@@ -1,266 +1,403 @@
 <template>
-  <div class="space-y-6 max-w-[1400px] mx-auto pb-10 px-4">
-    <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-      <div class="min-w-0 flex-1">
-        <h1 class="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-3">
-          <Icon name="lucide:signature" class="w-8 h-8 text-sky-600" />
-          Master Data TTD Digital
-        </h1>
-        <p class="text-slate-500 font-medium">
-          Aktifkan penandatangan guru lalu generate QR verifikasi untuk tanda tangan digital.
-        </p>
-      </div>
-
-      <div class="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap xl:w-auto xl:flex-nowrap xl:justify-end">
-        <UInput
-          v-model="filters.search"
-          placeholder="Cari nama guru atau NIP"
-          icon="lucide:search"
-          class="w-full sm:flex-1 xl:w-[260px] xl:flex-none"
-          @keyup.enter="fetchData"
-        />
-        <UButton
-          :color="showOnlyInvalid ? 'error' : 'neutral'"
-          variant="soft"
-          class="w-full justify-center font-bold sm:w-auto"
-          @click="toggleInvalidFilter"
-        >
-          <Icon name="lucide:filter" class="w-4 h-4 mr-2" />
-          {{ showOnlyInvalid ? `Hanya Tidak Valid (${invalidOnPageCount})` : "Tampilkan Tidak Valid" }}
-        </UButton>
-        <UButton
-          color="primary"
-          class="w-full justify-center font-bold sm:w-auto"
-          :loading="loading"
-          @click="fetchData"
-        >
-          <Icon name="lucide:refresh-cw" class="w-4 h-4 mr-2" />
-          Muat Ulang
-        </UButton>
-        <UButton
-          color="warning"
-          variant="soft"
-          class="w-full justify-center font-bold sm:w-auto"
-          :loading="verifyingAll"
-          @click="verifyAllSignatures"
-        >
-          <Icon name="lucide:shield-check" class="w-4 h-4 mr-2" />
-          Verifikasi Massal
-        </UButton>
-      </div>
-    </div>
-
-    <div class="bg-white rounded-2xl border border-slate-200 p-5">
-      <div class="flex items-center justify-between mb-4">
-        <h2 class="text-sm font-black uppercase tracking-wider text-slate-700">Daftar Guru</h2>
-        <UBadge color="primary" variant="soft" class="font-bold">{{ pagination.total }} Guru</UBadge>
-      </div>
-
-      <div v-if="loading" class="space-y-2">
-        <USkeleton v-for="i in 6" :key="i" class="h-14 w-full rounded-xl" />
-      </div>
-
-      <div v-else-if="displayedGuruList.length === 0" class="text-center py-12 text-slate-500">
-        <Icon name="lucide:users" class="w-10 h-10 mx-auto mb-2 opacity-50" />
-        <p class="text-sm">
-          {{ showOnlyInvalid ? "Tidak ada guru berstatus verifikasi Tidak Valid pada halaman ini." : "Data guru tidak ditemukan." }}
-        </p>
-      </div>
-
-      <div v-else class="space-y-2">
-        <div
-          v-for="guru in displayedGuruList"
-          :key="guru.id_guru"
-          class="border border-slate-100 rounded-xl p-4 space-y-4"
-        >
-          <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_160px_minmax(0,auto)] xl:items-center">
-            <div class="flex-1 min-w-0">
-              <p class="font-bold text-slate-800 truncate">{{ guru.nama_guru }}</p>
-              <p class="text-xs text-slate-500">NIP: {{ guru.nip }}</p>
-              <p class="text-xs text-slate-400">ID Guru: {{ guru.id_guru }}</p>
-              <p class="text-xs text-slate-400 mt-1">{{ guru.jabatan || "-" }}</p>
-            </div>
-
-            <div class="rounded-xl border border-slate-100 bg-slate-50 p-3">
-              <div class="flex items-center justify-between gap-2 xl:block">
-                <p class="text-[11px] font-black uppercase tracking-wider text-slate-500">
-                  Preview TTD
-                </p>
-                <div
-                  class="mt-0 grid h-20 w-20 shrink-0 place-items-center rounded-lg border border-slate-200 bg-white xl:mt-2 xl:h-28 xl:w-28"
-                >
-                  <img
-                    v-if="qrPreviewMap[guru.id_guru]"
-                    :src="qrPreviewMap[guru.id_guru]"
-                    :alt="`QR TTD ${guru.nama_guru}`"
-                    class="h-full w-full object-contain p-1"
-                  />
-                  <Icon
-                    v-else
-                    name="lucide:qr-code"
-                    class="h-8 w-8 text-slate-300"
-                  />
+    <div class="space-y-5">
+        <!-- ============================================================
+             HEADER
+        ============================================================ -->
+        <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                <div class="min-w-0 flex-1 space-y-1.5">
+                    <div class="flex items-center gap-2.5">
+                        <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
+                            <Icon name="lucide:signature" class="h-5 w-5" />
+                        </span>
+                        <h2 class="text-xl font-bold text-slate-900">Master Data TTD Digital</h2>
+                    </div>
+                    <p class="text-sm leading-relaxed text-slate-500">
+                        Aktifkan guru sebagai penandatangan dan generate QR verifikasi tanda tangan digital.
+                        QR akan terembed otomatis saat surat di-generate.
+                    </p>
                 </div>
-              </div>
-              <p
-                class="mt-2 hidden truncate text-[11px] font-semibold xl:block"
-                :class="signatureStateMap[guru.id_guru]?.exists ? 'text-sky-700' : 'text-slate-400'"
-              >
-                {{ signatureStateMap[guru.id_guru]?.exists ? "QR aktif" : "Belum dibuat" }}
-              </p>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-2">
-              <UBadge
-                :color="guru.is_penandatangan ? 'success' : 'neutral'"
-                variant="soft"
-                class="font-bold"
-              >
-                {{ guru.is_penandatangan ? "Penandatangan Aktif" : "Bukan Penandatangan" }}
-              </UBadge>
-
-              <UBadge
-                :color="signatureStatusColor(guru.id_guru)"
-                variant="soft"
-                class="font-bold"
-              >
-                {{ signatureStatusLabel(guru.id_guru) }}
-              </UBadge>
-
-              <UBadge
-                v-if="verificationMap[guru.id_guru]"
-                :color="verificationMap[guru.id_guru].isValid ? 'success' : 'error'"
-                variant="outline"
-                class="font-bold"
-              >
-                {{ verificationMap[guru.id_guru].isValid ? "Valid" : "Tidak Valid" }}
-              </UBadge>
-
-              <UButton
-                :color="guru.is_penandatangan ? 'neutral' : 'primary'"
-                variant="soft"
-                size="sm"
-                class="font-bold"
-                :loading="savingId === guru.id_guru"
-                @click="toggleSigner(guru)"
-              >
-                <Icon
-                  :name="guru.is_penandatangan ? 'lucide:user-x' : 'lucide:user-check'"
-                  class="w-4 h-4 mr-1"
-                />
-                {{ guru.is_penandatangan ? "Nonaktifkan" : "Jadikan Penandatangan" }}
-              </UButton>
-
-              <UButton
-                color="info"
-                variant="soft"
-                size="sm"
-                class="font-bold"
-                :loading="loadingSignatureId === guru.id_guru"
-                @click="openSignatureEditor(guru.id_guru)"
-              >
-                <Icon name="lucide:pen-square" class="w-4 h-4 mr-1" />
-                {{ editingGuruId === guru.id_guru ? "Tutup Editor" : "Kelola TTD" }}
-              </UButton>
-            </div>
-          </div>
-
-          <div
-            v-if="editingGuruId === guru.id_guru"
-            class="rounded-xl border border-sky-100 bg-sky-50/40 p-4 space-y-3"
-          >
-            <div class="rounded-xl border border-sky-100 bg-white p-4">
-              <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div class="min-w-0">
-                  <p class="text-sm font-black text-slate-800">Mode QR Verifikasi</p>
-                  <p class="mt-1 text-sm text-slate-500">
-                    QR akan membuka halaman publik verifikasi TTD. Tidak perlu upload gambar tanda tangan.
-                  </p>
-                  <p
-                    v-if="signatureDraftMap[guru.id_guru]"
-                    class="mt-2 truncate text-xs font-semibold text-sky-700"
-                  >
-                    {{ signatureDraftMap[guru.id_guru] }}
-                  </p>
+                <div class="flex w-full flex-col gap-2 sm:flex-row lg:w-auto">
+                    <UButton
+                        color="warning"
+                        variant="soft"
+                        icon="lucide:shield-check"
+                        class="justify-center font-semibold"
+                        :loading="verifyingAll"
+                        @click="verifyAllSignatures"
+                    >
+                        Verifikasi Massal
+                    </UButton>
+                    <UButton
+                        color="primary"
+                        variant="outline"
+                        icon="lucide:refresh-cw"
+                        class="justify-center font-semibold"
+                        :loading="loading"
+                        @click="fetchData"
+                    >
+                        Muat Ulang
+                    </UButton>
                 </div>
-                <div class="grid h-24 w-24 shrink-0 place-items-center rounded-xl border border-slate-200 bg-slate-50">
-                  <img
-                    v-if="qrPreviewMap[guru.id_guru]"
-                    :src="qrPreviewMap[guru.id_guru]"
-                    :alt="`QR TTD ${guru.nama_guru}`"
-                    class="h-full w-full object-contain p-1"
-                  />
-                  <Icon v-else name="lucide:qr-code" class="h-12 w-12 text-sky-600" />
-                </div>
-              </div>
             </div>
+        </div>
 
-            <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-              <UButton
-                color="primary"
-                class="w-full justify-center font-bold sm:w-auto"
-                :loading="savingSignatureId === guru.id_guru"
-                @click="saveSignature(guru)"
-              >
-                <Icon name="lucide:save" class="w-4 h-4 mr-1" />
-                Generate QR TTD
-              </UButton>
-              <UButton
-                color="error"
-                variant="soft"
-                class="w-full justify-center font-bold sm:w-auto"
-                :loading="resettingSignatureId === guru.id_guru"
-                @click="resetSignature(guru)"
-              >
-                <Icon name="lucide:trash-2" class="w-4 h-4 mr-1" />
-                Reset QR
-              </UButton>
-              <span
-                v-if="signatureStateMap[guru.id_guru]?.timestamp"
-                class="text-xs text-slate-500 sm:ml-auto"
-              >
-                Update terakhir: {{ formatTimestamp(signatureStateMap[guru.id_guru]?.timestamp) }}
-              </span>
-            </div>
-
-            <p
-              v-if="verificationMap[guru.id_guru]"
-              class="text-xs"
-              :class="verificationMap[guru.id_guru].isValid ? 'text-emerald-700' : 'text-rose-700'"
+        <!-- ============================================================
+             STAT CARDS
+        ============================================================ -->
+        <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div
+                v-for="card in statCards"
+                :key="card.key"
+                class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md"
             >
-              Hasil verifikasi: {{ verificationMap[guru.id_guru].message }}
-            </p>
-          </div>
+                <div class="flex items-start justify-between">
+                    <div>
+                        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ card.label }}</p>
+                        <p class="mt-2 text-2xl font-black text-slate-900">{{ card.value }}</p>
+                        <p class="mt-1 text-[11px] text-slate-400">{{ card.hint }}</p>
+                    </div>
+                    <span
+                        class="flex h-10 w-10 items-center justify-center rounded-xl"
+                        :class="card.iconClass"
+                    >
+                        <Icon :name="card.icon" class="h-5 w-5" />
+                    </span>
+                </div>
+            </div>
         </div>
-      </div>
 
-      <div class="flex items-center justify-between mt-5 pt-4 border-t border-slate-100">
-        <p class="text-xs text-slate-500">
-          Halaman {{ pagination.page }} dari {{ totalPages }}
-        </p>
-        <div class="flex items-center gap-2">
-          <UButton
-            variant="soft"
-            color="neutral"
-            size="sm"
-            :disabled="pagination.page <= 1"
-            @click="changePage(pagination.page - 1)"
-          >
-            Sebelumnya
-          </UButton>
-          <UButton
-            variant="soft"
-            color="neutral"
-            size="sm"
-            :disabled="pagination.page >= totalPages"
-            @click="changePage(pagination.page + 1)"
-          >
-            Berikutnya
-          </UButton>
+        <!-- Verifikasi summary banner -->
+        <div
+            v-if="lastVerification && lastVerification.invalidCount > 0"
+            class="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+        >
+            <Icon name="lucide:alert-triangle" class="mt-0.5 h-4 w-4 shrink-0" />
+            <div class="flex-1">
+                <p class="font-semibold">
+                    {{ lastVerification.invalidCount }} dari {{ lastVerification.total }} guru memiliki QR TTD tidak valid
+                </p>
+                <p class="mt-0.5 text-xs text-rose-700">
+                    Reset dan generate ulang QR pada guru terkait. Klik "Hanya Tidak Valid" untuk filter cepat.
+                </p>
+            </div>
         </div>
-      </div>
+
+        <!-- ============================================================
+             FILTERS
+        ============================================================ -->
+        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                <div class="space-y-1.5 lg:col-span-1">
+                    <label class="text-xs font-bold uppercase tracking-wider text-slate-600">Cari Guru</label>
+                    <UInput
+                        v-model="filters.search"
+                        placeholder="Nama atau NIP..."
+                        icon="lucide:search"
+                        size="lg"
+                        class="w-full"
+                    />
+                </div>
+                <div class="space-y-1.5 lg:col-span-2">
+                    <label class="text-xs font-bold uppercase tracking-wider text-slate-600">Status QR TTD</label>
+                    <div class="flex flex-wrap gap-2">
+                        <UButton
+                            v-for="opt in statusFilterOptions"
+                            :key="opt.value"
+                            :color="filters.status === opt.value ? 'primary' : 'neutral'"
+                            :variant="filters.status === opt.value ? 'solid' : 'outline'"
+                            size="sm"
+                            class="font-semibold"
+                            @click="filters.status = opt.value"
+                        >
+                            {{ opt.label }}
+                            <span
+                                v-if="opt.count !== undefined"
+                                class="ml-1.5 rounded-full px-1.5 py-0.5 text-[10px]"
+                                :class="filters.status === opt.value ? 'bg-white/20' : 'bg-slate-100 text-slate-600'"
+                            >
+                                {{ opt.count }}
+                            </span>
+                        </UButton>
+                    </div>
+                </div>
+            </div>
+
+            <div v-if="hasActiveFilters" class="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
+                <p class="text-xs text-slate-500">
+                    Menampilkan {{ displayedGuruList.length }} dari {{ guruList.length }} guru di halaman ini
+                </p>
+                <UButton variant="ghost" color="neutral" size="sm" icon="lucide:x" @click="resetFilters">
+                    Reset Filter
+                </UButton>
+            </div>
+        </div>
+
+        <!-- ============================================================
+             GURU LIST
+        ============================================================ -->
+        <div class="rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div class="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+                <h3 class="text-sm font-bold text-slate-900">
+                    Daftar Guru
+                    <span v-if="!loading" class="ml-1 text-slate-400">({{ pagination.total }})</span>
+                </h3>
+                <div class="flex items-center gap-2">
+                    <span class="text-xs text-slate-500">Per halaman</span>
+                    <USelect
+                        v-model="pagination.limit"
+                        :items="pageSizeOptions"
+                        size="xs"
+                        class="w-20"
+                        @update:model-value="onPageSizeChange"
+                    />
+                </div>
+            </div>
+
+            <!-- Loading -->
+            <div v-if="loading" class="space-y-3 p-5">
+                <USkeleton v-for="i in 5" :key="i" class="h-24 rounded-xl" />
+            </div>
+
+            <!-- Empty -->
+            <div v-else-if="!displayedGuruList.length" class="flex flex-col items-center justify-center py-16 text-center">
+                <span class="flex h-16 w-16 items-center justify-center rounded-full bg-slate-50 text-slate-300">
+                    <Icon name="lucide:users" class="h-8 w-8" />
+                </span>
+                <p class="mt-4 text-sm font-bold text-slate-700">
+                    {{ filters.status === "all" && !filters.search ? "Tidak ada data guru" : "Tidak ada guru sesuai filter" }}
+                </p>
+                <p class="mt-1 max-w-md text-xs text-slate-500">
+                    {{ filters.status === "all" && !filters.search ? "Tambahkan data guru terlebih dahulu di Master Guru." : "Coba ubah atau reset filter." }}
+                </p>
+            </div>
+
+            <!-- Guru cards -->
+            <div v-else class="divide-y divide-slate-100">
+                <div
+                    v-for="guru in displayedGuruList"
+                    :key="guru.id_guru"
+                    class="px-5 py-4 transition-colors hover:bg-slate-50/40"
+                    :class="{
+                        'bg-rose-50/30': verificationMap[guru.id_guru]?.isValid === false,
+                        'bg-sky-50/40': editingGuruId === guru.id_guru,
+                    }"
+                >
+                    <!-- Main row -->
+                    <div class="flex flex-col gap-4 lg:flex-row lg:items-center">
+                        <!-- Identity -->
+                        <div class="flex min-w-0 flex-1 items-center gap-3">
+                            <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-bold text-slate-600">
+                                {{ getInitials(guru.nama_guru) }}
+                            </span>
+                            <div class="min-w-0 flex-1">
+                                <p class="truncate text-sm font-bold text-slate-900">{{ guru.nama_guru }}</p>
+                                <p class="mt-0.5 text-[11px] text-slate-500">
+                                    NIP {{ guru.nip || '-' }}
+                                    <span v-if="guru.jabatan" class="text-slate-300"> • </span>
+                                    <span v-if="guru.jabatan">{{ guru.jabatan }}</span>
+                                </p>
+                                <div class="mt-2 flex flex-wrap items-center gap-1.5">
+                                    <UBadge
+                                        :color="guru.is_penandatangan ? 'success' : 'neutral'"
+                                        variant="subtle"
+                                        size="xs"
+                                    >
+                                        <Icon
+                                            :name="guru.is_penandatangan ? 'lucide:circle-check' : 'lucide:circle'"
+                                            class="mr-1 h-3 w-3"
+                                        />
+                                        {{ guru.is_penandatangan ? "Penandatangan Aktif" : "Bukan Penandatangan" }}
+                                    </UBadge>
+                                    <UBadge
+                                        :color="signatureStatusColor(guru.id_guru)"
+                                        variant="subtle"
+                                        size="xs"
+                                    >
+                                        {{ signatureStatusLabel(guru.id_guru) }}
+                                    </UBadge>
+                                    <UBadge
+                                        v-if="verificationMap[guru.id_guru]"
+                                        :color="verificationMap[guru.id_guru].isValid ? 'success' : 'error'"
+                                        variant="solid"
+                                        size="xs"
+                                    >
+                                        <Icon
+                                            :name="verificationMap[guru.id_guru].isValid ? 'lucide:shield-check' : 'lucide:shield-x'"
+                                            class="mr-1 h-3 w-3"
+                                        />
+                                        {{ verificationMap[guru.id_guru].isValid ? "QR Valid" : "QR Tidak Valid" }}
+                                    </UBadge>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- QR thumbnail -->
+                        <div class="flex shrink-0 items-center justify-center">
+                            <div class="grid h-20 w-20 place-items-center rounded-xl border border-slate-200 bg-white">
+                                <img
+                                    v-if="qrPreviewMap[guru.id_guru]"
+                                    :src="qrPreviewMap[guru.id_guru]"
+                                    :alt="`QR TTD ${guru.nama_guru}`"
+                                    class="h-full w-full object-contain p-1.5"
+                                />
+                                <Icon v-else name="lucide:qr-code" class="h-8 w-8 text-slate-200" />
+                            </div>
+                        </div>
+
+                        <!-- Actions -->
+                        <div class="flex shrink-0 flex-col gap-2 sm:flex-row lg:flex-col xl:flex-row">
+                            <UButton
+                                :color="guru.is_penandatangan ? 'neutral' : 'primary'"
+                                :variant="guru.is_penandatangan ? 'outline' : 'solid'"
+                                size="sm"
+                                class="justify-center font-semibold"
+                                :icon="guru.is_penandatangan ? 'lucide:user-x' : 'lucide:user-check'"
+                                :loading="savingId === guru.id_guru"
+                                @click="toggleSigner(guru)"
+                            >
+                                {{ guru.is_penandatangan ? "Nonaktifkan" : "Aktifkan" }}
+                            </UButton>
+                            <UButton
+                                color="info"
+                                variant="soft"
+                                size="sm"
+                                class="justify-center font-semibold"
+                                :icon="editingGuruId === guru.id_guru ? 'lucide:chevron-up' : 'lucide:settings-2'"
+                                :loading="loadingSignatureId === guru.id_guru"
+                                :disabled="!guru.is_penandatangan && !signatureStateMap[guru.id_guru]?.exists"
+                                @click="openSignatureEditor(guru.id_guru)"
+                            >
+                                {{ editingGuruId === guru.id_guru ? "Tutup" : "Kelola QR" }}
+                            </UButton>
+                        </div>
+                    </div>
+
+                    <!-- Editor panel -->
+                    <Transition
+                        enter-active-class="transition-all duration-200"
+                        enter-from-class="opacity-0 max-h-0"
+                        enter-to-class="opacity-100 max-h-[600px]"
+                        leave-active-class="transition-all duration-150"
+                        leave-from-class="opacity-100 max-h-[600px]"
+                        leave-to-class="opacity-0 max-h-0"
+                    >
+                        <div
+                            v-if="editingGuruId === guru.id_guru"
+                            class="mt-4 overflow-hidden rounded-xl border border-sky-200 bg-sky-50/40"
+                        >
+                            <div class="flex flex-col gap-4 p-4 lg:flex-row lg:items-start">
+                                <!-- Big QR preview -->
+                                <div class="flex flex-col items-center gap-2 lg:items-start">
+                                    <p class="text-[10px] font-black uppercase tracking-widest text-slate-500">
+                                        Preview QR Verifikasi
+                                    </p>
+                                    <div class="grid h-32 w-32 place-items-center rounded-xl border border-slate-200 bg-white">
+                                        <img
+                                            v-if="qrPreviewMap[guru.id_guru]"
+                                            :src="qrPreviewMap[guru.id_guru]"
+                                            :alt="`QR TTD ${guru.nama_guru}`"
+                                            class="h-full w-full object-contain p-2"
+                                        />
+                                        <Icon v-else name="lucide:qr-code" class="h-12 w-12 text-slate-300" />
+                                    </div>
+                                    <p
+                                        v-if="signatureStateMap[guru.id_guru]?.timestamp"
+                                        class="text-[10px] text-slate-500"
+                                    >
+                                        Update: {{ formatTimestamp(signatureStateMap[guru.id_guru]?.timestamp) }}
+                                    </p>
+                                </div>
+
+                                <!-- Info & actions -->
+                                <div class="min-w-0 flex-1 space-y-3">
+                                    <div>
+                                        <p class="text-sm font-bold text-slate-900">QR Verifikasi TTD Digital</p>
+                                        <p class="mt-1 text-xs leading-relaxed text-slate-600">
+                                            QR akan ter-embed pada setiap surat resmi yang ditandatangani guru ini.
+                                            Pemindai QR akan diarahkan ke halaman publik verifikasi keaslian tanda tangan.
+                                        </p>
+                                    </div>
+
+                                    <div
+                                        v-if="signatureStateMap[guru.id_guru]?.signatureData"
+                                        class="rounded-lg border border-slate-200 bg-white p-2.5"
+                                    >
+                                        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Payload</p>
+                                        <p class="mt-1 break-all font-mono text-[11px] text-slate-700">
+                                            {{ signatureStateMap[guru.id_guru].signatureData }}
+                                        </p>
+                                    </div>
+
+                                    <div
+                                        v-if="verificationMap[guru.id_guru]"
+                                        class="rounded-lg p-2.5 text-xs"
+                                        :class="verificationMap[guru.id_guru].isValid ? 'border border-emerald-200 bg-emerald-50 text-emerald-800' : 'border border-rose-200 bg-rose-50 text-rose-800'"
+                                    >
+                                        <p class="font-bold">
+                                            <Icon
+                                                :name="verificationMap[guru.id_guru].isValid ? 'lucide:check-circle' : 'lucide:x-circle'"
+                                                class="mr-1 inline h-3.5 w-3.5"
+                                            />
+                                            Hasil Verifikasi
+                                        </p>
+                                        <p class="mt-1">{{ verificationMap[guru.id_guru].message }}</p>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2 pt-1 sm:flex-row sm:flex-wrap">
+                                        <UButton
+                                            color="primary"
+                                            class="justify-center font-semibold"
+                                            icon="lucide:save"
+                                            :loading="savingSignatureId === guru.id_guru"
+                                            @click="saveSignature(guru)"
+                                        >
+                                            {{ signatureStateMap[guru.id_guru]?.exists ? "Generate Ulang QR" : "Generate QR TTD" }}
+                                        </UButton>
+                                        <UButton
+                                            v-if="signatureStateMap[guru.id_guru]?.exists"
+                                            color="error"
+                                            variant="soft"
+                                            class="justify-center font-semibold"
+                                            icon="lucide:trash-2"
+                                            :loading="resettingSignatureId === guru.id_guru"
+                                            @click="resetSignature(guru)"
+                                        >
+                                            Reset QR
+                                        </UButton>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </Transition>
+                </div>
+            </div>
+
+            <!-- Pagination -->
+            <div
+                v-if="!loading && pagination.total > 0"
+                class="flex flex-col items-start gap-3 border-t border-slate-100 px-6 py-4 sm:flex-row sm:items-center sm:justify-between"
+            >
+                <p class="text-xs text-slate-500">
+                    Menampilkan
+                    <strong>{{ ((pagination.page - 1) * pagination.limit) + 1 }}</strong>
+                    sampai
+                    <strong>{{ Math.min(pagination.page * pagination.limit, pagination.total) }}</strong>
+                    dari
+                    <strong>{{ pagination.total }}</strong>
+                    guru
+                </p>
+                <UPagination
+                    v-model:page="pagination.page"
+                    :items-per-page="pagination.limit"
+                    :total="pagination.total"
+                    :sibling-count="1"
+                    show-edges
+                    @update:page="changePage"
+                />
+            </div>
+        </div>
     </div>
-  </div>
 </template>
 
 <script setup lang="ts">
@@ -273,13 +410,19 @@ definePageMeta({ layout: "tata-usaha" });
 
 const { getAll, update } = useGuruApi();
 const {
-  saveGuruMasterSignature,
-  getLatestGuruMasterSignature,
-  resetGuruMasterSignature,
-  verifyGuruMasterSignatureBatch,
+    saveGuruMasterSignature,
+    getLatestGuruMasterSignature,
+    resetGuruMasterSignature,
+    verifyGuruMasterSignatureBatch,
 } = useSignatureApi();
 const { showError, showSuccess, showConfirmation, showInfo } = useSweetAlert();
 
+const SEARCH_DEBOUNCE_MS = 400;
+type StatusFilter = "all" | "penandatangan" | "has_qr" | "no_qr" | "invalid";
+
+// =====================
+// State
+// =====================
 const loading = ref(false);
 const savingId = ref<string | null>(null);
 const savingSignatureId = ref<string | null>(null);
@@ -287,370 +430,454 @@ const resettingSignatureId = ref<string | null>(null);
 const loadingSignatureId = ref<string | null>(null);
 const editingGuruId = ref<string | null>(null);
 const verifyingAll = ref(false);
-const showOnlyInvalid = ref(false);
 
 const guruList = ref<Guru[]>([]);
 const pagination = ref({ page: 1, limit: 10, total: 0 });
-const filters = ref({ search: "" });
-const signatureDraftMap = ref<Record<string, string>>({});
+const filters = ref<{ search: string; status: StatusFilter }>({
+    search: "",
+    status: "all",
+});
+const pageSizeOptions = [
+    { label: "10", value: 10 },
+    { label: "20", value: 20 },
+    { label: "50", value: 50 },
+];
+
 const qrPreviewMap = ref<Record<string, string>>({});
 const verificationMap = ref<
-  Record<
-    string,
-    {
-      isValid: boolean;
-      message: string;
-      payloadType: string;
-      updatedAt?: string;
-    }
-  >
->({});
-const signatureStateMap = ref<
-  Record<
-    string,
-    {
-      exists: boolean;
-      hasImagePayload: boolean;
-      signatureData?: string;
-      timestamp?: string;
-    }
-  >
->({});
-
-const totalPages = computed(() => {
-  if (!pagination.value.total || !pagination.value.limit) return 1;
-  return Math.max(1, Math.ceil(pagination.value.total / pagination.value.limit));
-});
-
-const displayedGuruList = computed(() => {
-  if (!showOnlyInvalid.value) {
-    return guruList.value;
-  }
-
-  return guruList.value.filter((guru) => {
-    const verification = verificationMap.value[guru.id_guru];
-    return verification?.isValid === false;
-  });
-});
-
-const invalidOnPageCount = computed(() => {
-  return guruList.value.filter((guru) => {
-    const verification = verificationMap.value[guru.id_guru];
-    return verification?.isValid === false;
-  }).length;
-});
-
-function toggleInvalidFilter() {
-  showOnlyInvalid.value = !showOnlyInvalid.value;
-}
-
-async function fetchData() {
-  loading.value = true;
-  try {
-    const result = await getAll({
-      page: pagination.value.page,
-      limit: pagination.value.limit,
-      search: filters.value.search || undefined,
-    });
-
-    if (!result.success) {
-      await showError("Gagal", result.message || "Gagal mengambil data guru.");
-      return;
-    }
-
-    guruList.value = result.data || [];
-    const meta = result.meta || result.pagination;
-    pagination.value.total = meta?.total || 0;
-
-    await refreshSignatureStates();
-  } catch (error: any) {
-    console.error("[TTD Master] fetch error:", error);
-  } finally {
-    loading.value = false;
-  }
-}
-
-async function refreshSignatureStates() {
-  if (!guruList.value.length) {
-    signatureStateMap.value = {};
-    qrPreviewMap.value = {};
-    return;
-  }
-
-  const entries = await Promise.all(
-    guruList.value.map(async (guru) => {
-      try {
-        const result = await getLatestGuruMasterSignature(guru.id_guru);
-        const latest = result.success ? result.data : null;
-        return [
-          guru.id_guru,
-          {
-            exists: Boolean(latest),
-            hasImagePayload: Boolean(latest?.hasImagePayload),
-            signatureData: latest?.signatureData,
-            timestamp: latest?.timestamp,
-          },
-        ] as const;
-      } catch {
-        return [
-          guru.id_guru,
-          {
-            exists: false,
-            hasImagePayload: false,
-          },
-        ] as const;
-      }
-    }),
-  );
-
-  signatureStateMap.value = entries.reduce(
-    (acc, [guruId, state]) => {
-      acc[guruId] = state;
-      return acc;
-    },
-    {} as Record<string, { exists: boolean; hasImagePayload: boolean; signatureData?: string; timestamp?: string }>,
-  );
-
-  await refreshQrPreviews();
-}
-
-async function verifyAllSignatures() {
-  verifyingAll.value = true;
-  try {
-    const result = await verifyGuruMasterSignatureBatch();
-    if (!result.success || !result.data) {
-      await showError("Gagal", result.message || "Gagal menjalankan verifikasi massal.");
-      return;
-    }
-
-    verificationMap.value = result.data.items.reduce(
-      (acc, item) => {
-        acc[item.guruId] = {
-          isValid: item.isValid,
-          message: item.message,
-          payloadType: item.payloadType,
-          updatedAt: item.updatedAt,
-        };
-        return acc;
-      },
-      {} as Record<
+    Record<
         string,
         {
-          isValid: boolean;
-          message: string;
-          payloadType: string;
-          updatedAt?: string;
+            isValid: boolean;
+            message: string;
+            payloadType: string;
+            updatedAt?: string;
         }
-      >,
-    );
+    >
+>({});
+const signatureStateMap = ref<
+    Record<
+        string,
+        {
+            exists: boolean;
+            hasImagePayload: boolean;
+            signatureData?: string;
+            timestamp?: string;
+        }
+    >
+>({});
+const lastVerification = ref<{ total: number; validCount: number; invalidCount: number } | null>(
+    null,
+);
 
-    const invalidCount = result.data.invalidCount;
-    await showInfo(
-      "Verifikasi Selesai",
-      `Total ${result.data.total} guru diperiksa. Valid: ${result.data.validCount}. Tidak valid: ${invalidCount}.`,
-      { showCancelButton: false },
-    );
-  } catch (error) {
-    console.error("[TTD Master] verify all signatures error:", error);
-    await showError("Gagal", "Terjadi kesalahan saat verifikasi massal.");
-  } finally {
-    verifyingAll.value = false;
-  }
-}
+// =====================
+// Computed
+// =====================
+const statusFilterOptions = computed<Array<{ label: string; value: StatusFilter; count?: number }>>(() => {
+    const list = guruList.value;
+    return [
+        { label: "Semua", value: "all", count: list.length },
+        { label: "Penandatangan", value: "penandatangan", count: list.filter((g) => g.is_penandatangan).length },
+        { label: "Sudah Ada QR", value: "has_qr", count: list.filter((g) => signatureStateMap.value[g.id_guru]?.exists).length },
+        { label: "Belum Ada QR", value: "no_qr", count: list.filter((g) => g.is_penandatangan && !signatureStateMap.value[g.id_guru]?.exists).length },
+        { label: "Tidak Valid", value: "invalid", count: list.filter((g) => verificationMap.value[g.id_guru]?.isValid === false).length },
+    ];
+});
 
-function signatureStatusColor(guruId: string) {
-  const state = signatureStateMap.value[guruId];
-  if (!state?.exists) return "warning";
-  return state.hasImagePayload ? "success" : "info";
-}
+const hasActiveFilters = computed(() => Boolean(filters.value.search) || filters.value.status !== "all");
 
-function signatureStatusLabel(guruId: string) {
-  const state = signatureStateMap.value[guruId];
-  if (!state?.exists) return "TTD Belum Disimpan";
-  return "QR TTD Tersimpan";
-}
+const displayedGuruList = computed(() => {
+    return guruList.value.filter((guru) => {
+        const state = signatureStateMap.value[guru.id_guru];
+        const verification = verificationMap.value[guru.id_guru];
 
-async function buildQrPreview(payload?: string) {
-  const value = String(payload || "").trim();
-  if (!value) return "";
-
-  try {
-    return await QRCode.toDataURL(value, {
-      errorCorrectionLevel: "M",
-      margin: 1,
-      width: 220,
+        switch (filters.value.status) {
+            case "penandatangan":
+                return guru.is_penandatangan;
+            case "has_qr":
+                return Boolean(state?.exists);
+            case "no_qr":
+                return guru.is_penandatangan && !state?.exists;
+            case "invalid":
+                return verification?.isValid === false;
+            case "all":
+            default:
+                return true;
+        }
     });
-  } catch (error) {
-    console.error("[TTD Master] QR preview error:", error);
-    return "";
-  }
-}
+});
 
-async function refreshQrPreviews() {
-  const previews = await Promise.all(
-    guruList.value.map(async (guru) => {
-      const payload = signatureStateMap.value[guru.id_guru]?.signatureData;
-      return [guru.id_guru, await buildQrPreview(payload)] as const;
-    }),
-  );
+const statCards = computed(() => {
+    const total = pagination.value.total;
+    const aktifPada = guruList.value.filter((g) => g.is_penandatangan).length;
+    const punyaQr = guruList.value.filter((g) => signatureStateMap.value[g.id_guru]?.exists).length;
+    const tidakValid = lastVerification.value?.invalidCount ?? 0;
 
-  qrPreviewMap.value = previews.reduce(
-    (acc, [guruId, preview]) => {
-      if (preview) acc[guruId] = preview;
-      return acc;
-    },
-    {} as Record<string, string>,
-  );
+    return [
+        {
+            key: "total",
+            label: "Total Guru",
+            value: total,
+            hint: "Seluruh data guru terdaftar",
+            icon: "lucide:users",
+            iconClass: "bg-blue-50 text-blue-600",
+        },
+        {
+            key: "penandatangan",
+            label: "Penandatangan Aktif",
+            value: aktifPada,
+            hint: "Di halaman ini",
+            icon: "lucide:user-check",
+            iconClass: "bg-emerald-50 text-emerald-600",
+        },
+        {
+            key: "qr",
+            label: "QR Tersimpan",
+            value: punyaQr,
+            hint: "Di halaman ini",
+            icon: "lucide:qr-code",
+            iconClass: "bg-sky-50 text-sky-600",
+        },
+        {
+            key: "invalid",
+            label: "QR Tidak Valid",
+            value: tidakValid,
+            hint: lastVerification.value ? "Hasil verifikasi terakhir" : "Klik Verifikasi Massal",
+            icon: "lucide:shield-alert",
+            iconClass: "bg-rose-50 text-rose-600",
+        },
+    ];
+});
+
+// =====================
+// Display helpers
+// =====================
+function getInitials(name?: string): string {
+    if (!name) return "?";
+    const parts = name.trim().split(/\s+/).slice(0, 2);
+    return parts.map((p) => p.charAt(0).toUpperCase()).join("") || "?";
 }
 
 function formatTimestamp(value?: string) {
-  if (!value) return "-";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "-";
-  return date.toLocaleString("id-ID");
+    if (!value) return "-";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "-";
+    return date.toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" });
 }
 
+function signatureStatusColor(guruId: string) {
+    const state = signatureStateMap.value[guruId];
+    if (!state?.exists) return "warning";
+    return state.hasImagePayload ? "success" : "info";
+}
+
+function signatureStatusLabel(guruId: string) {
+    const state = signatureStateMap.value[guruId];
+    if (!state?.exists) return "QR Belum Ada";
+    return "QR Tersimpan";
+}
+
+// =====================
+// Fetch
+// =====================
+async function fetchData() {
+    loading.value = true;
+    try {
+        const result = await getAll({
+            page: pagination.value.page,
+            limit: pagination.value.limit,
+            search: filters.value.search || undefined,
+        });
+
+        if (!result.success) {
+            await showError("Gagal", result.message || "Gagal mengambil data guru.");
+            return;
+        }
+
+        guruList.value = result.data || [];
+        const meta = result.meta || result.pagination;
+        pagination.value.total = meta?.total || 0;
+
+        await refreshSignatureStates();
+    } catch (error: any) {
+        console.error("[TTD Master] fetch error:", error);
+        await showError("Gagal", "Terjadi kesalahan saat memuat data guru.");
+    } finally {
+        loading.value = false;
+    }
+}
+
+async function refreshSignatureStates() {
+    if (!guruList.value.length) {
+        signatureStateMap.value = {};
+        qrPreviewMap.value = {};
+        return;
+    }
+
+    const entries = await Promise.all(
+        guruList.value.map(async (guru) => {
+            try {
+                const result = await getLatestGuruMasterSignature(guru.id_guru);
+                const latest = result.success ? result.data : null;
+                return [
+                    guru.id_guru,
+                    {
+                        exists: Boolean(latest),
+                        hasImagePayload: Boolean(latest?.hasImagePayload),
+                        signatureData: latest?.signatureData,
+                        timestamp: latest?.timestamp,
+                    },
+                ] as const;
+            } catch {
+                return [guru.id_guru, { exists: false, hasImagePayload: false }] as const;
+            }
+        }),
+    );
+
+    signatureStateMap.value = entries.reduce(
+        (acc, [guruId, state]) => {
+            acc[guruId] = state;
+            return acc;
+        },
+        {} as Record<string, { exists: boolean; hasImagePayload: boolean; signatureData?: string; timestamp?: string }>,
+    );
+
+    await refreshQrPreviews();
+}
+
+async function buildQrPreview(payload?: string) {
+    const value = String(payload || "").trim();
+    if (!value) return "";
+    try {
+        return await QRCode.toDataURL(value, {
+            errorCorrectionLevel: "M",
+            margin: 1,
+            width: 220,
+        });
+    } catch (error) {
+        console.error("[TTD Master] QR preview error:", error);
+        return "";
+    }
+}
+
+async function refreshQrPreviews() {
+    const previews = await Promise.all(
+        guruList.value.map(async (guru) => {
+            const payload = signatureStateMap.value[guru.id_guru]?.signatureData;
+            return [guru.id_guru, await buildQrPreview(payload)] as const;
+        }),
+    );
+
+    qrPreviewMap.value = previews.reduce(
+        (acc, [guruId, preview]) => {
+            if (preview) acc[guruId] = preview;
+            return acc;
+        },
+        {} as Record<string, string>,
+    );
+}
+
+// =====================
+// Verification
+// =====================
+async function verifyAllSignatures() {
+    verifyingAll.value = true;
+    try {
+        const result = await verifyGuruMasterSignatureBatch();
+        if (!result.success || !result.data) {
+            await showError("Gagal", result.message || "Gagal menjalankan verifikasi massal.");
+            return;
+        }
+
+        verificationMap.value = result.data.items.reduce(
+            (acc, item) => {
+                acc[item.guruId] = {
+                    isValid: item.isValid,
+                    message: item.message,
+                    payloadType: item.payloadType,
+                    updatedAt: item.updatedAt,
+                };
+                return acc;
+            },
+            {} as Record<string, { isValid: boolean; message: string; payloadType: string; updatedAt?: string }>,
+        );
+
+        lastVerification.value = {
+            total: result.data.total,
+            validCount: result.data.validCount,
+            invalidCount: result.data.invalidCount,
+        };
+
+        await showInfo(
+            "Verifikasi Selesai",
+            `Total ${result.data.total} guru diperiksa. Valid: ${result.data.validCount}. Tidak valid: ${result.data.invalidCount}.`,
+            { showCancelButton: false },
+        );
+    } catch (error) {
+        console.error("[TTD Master] verify all signatures error:", error);
+        await showError("Gagal", "Terjadi kesalahan saat verifikasi massal.");
+    } finally {
+        verifyingAll.value = false;
+    }
+}
+
+// =====================
+// Editor / signature actions
+// =====================
 async function openSignatureEditor(guruId: string) {
-  if (editingGuruId.value === guruId) {
-    editingGuruId.value = null;
-    return;
-  }
-
-  editingGuruId.value = guruId;
-  loadingSignatureId.value = guruId;
-  try {
-    const result = await getLatestGuruMasterSignature(guruId);
-    if (result.success && result.data?.signatureData) {
-      signatureDraftMap.value[guruId] = result.data.signatureData;
-      signatureStateMap.value[guruId] = {
-        exists: true,
-        hasImagePayload: Boolean(result.data.hasImagePayload),
-        signatureData: result.data.signatureData,
-        timestamp: result.data.timestamp,
-      };
-      qrPreviewMap.value[guruId] = await buildQrPreview(result.data.signatureData);
-      return;
+    if (editingGuruId.value === guruId) {
+        editingGuruId.value = null;
+        return;
     }
 
-    if (!signatureDraftMap.value[guruId]) {
-      signatureDraftMap.value[guruId] = "";
+    editingGuruId.value = guruId;
+    loadingSignatureId.value = guruId;
+    try {
+        const result = await getLatestGuruMasterSignature(guruId);
+        if (result.success && result.data?.signatureData) {
+            signatureStateMap.value[guruId] = {
+                exists: true,
+                hasImagePayload: Boolean(result.data.hasImagePayload),
+                signatureData: result.data.signatureData,
+                timestamp: result.data.timestamp,
+            };
+            qrPreviewMap.value[guruId] = await buildQrPreview(result.data.signatureData);
+        }
+    } catch (error) {
+        console.error("[TTD Master] get latest signature error:", error);
+    } finally {
+        loadingSignatureId.value = null;
     }
-  } catch (error) {
-    console.error("[TTD Master] get latest signature error:", error);
-  } finally {
-    loadingSignatureId.value = null;
-  }
 }
 
 async function saveSignature(guru: Guru) {
-  const signatureData = `QR_TTD_GURU:${guru.id_guru}`;
+    const signatureData = `QR_TTD_GURU:${guru.id_guru}`;
+    savingSignatureId.value = guru.id_guru;
+    try {
+        const result = await saveGuruMasterSignature(guru.id_guru, {
+            signatureData,
+            metadata: { guruName: guru.nama_guru },
+        });
 
-  savingSignatureId.value = guru.id_guru;
-  try {
-    const result = await saveGuruMasterSignature(guru.id_guru, {
-      signatureData,
-      metadata: {
-        guruName: guru.nama_guru,
-      },
-    });
+        if (!result.success) {
+            await showError("Gagal", result.message || "Gagal menyimpan TTD digital guru.");
+            return;
+        }
 
-    if (!result.success) {
-      await showError("Gagal", result.message || "Gagal menyimpan TTD digital guru.");
-      return;
+        signatureStateMap.value[guru.id_guru] = {
+            exists: true,
+            hasImagePayload: false,
+            signatureData: result.data?.signatureData,
+            timestamp: new Date().toISOString(),
+        };
+
+        if (result.data?.signatureData) {
+            qrPreviewMap.value[guru.id_guru] = await buildQrPreview(result.data.signatureData);
+        }
+
+        // Clear stale verification result for this guru since we regenerated QR
+        delete verificationMap.value[guru.id_guru];
+
+        await showSuccess("Berhasil", `QR TTD digital untuk ${guru.nama_guru} berhasil disimpan.`);
+    } catch (error) {
+        console.error("[TTD Master] save signature error:", error);
+        await showError("Gagal", "Terjadi kesalahan saat menyimpan TTD digital.");
+    } finally {
+        savingSignatureId.value = null;
     }
-
-    signatureStateMap.value[guru.id_guru] = {
-      exists: true,
-      hasImagePayload: false,
-      signatureData: result.data?.signatureData,
-      timestamp: new Date().toISOString(),
-    };
-
-    if (result.data?.signatureData) {
-      signatureDraftMap.value[guru.id_guru] = result.data.signatureData;
-      qrPreviewMap.value[guru.id_guru] = await buildQrPreview(result.data.signatureData);
-    }
-
-    await showSuccess("Berhasil", `QR TTD digital untuk ${guru.nama_guru} berhasil disimpan.`);
-  } catch (error) {
-    console.error("[TTD Master] save signature error:", error);
-    await showError("Gagal", "Terjadi kesalahan saat menyimpan TTD digital.");
-  } finally {
-    savingSignatureId.value = null;
-  }
 }
 
 async function resetSignature(guru: Guru) {
-  const confirm = await showConfirmation(
-    "Reset Signature",
-    `Master TTD untuk ${guru.nama_guru} akan dihapus. Lanjutkan?`,
-  );
+    const confirm = await showConfirmation(
+        "Reset QR TTD?",
+        `QR TTD untuk ${guru.nama_guru} akan dihapus dan tidak bisa dipulihkan. Lanjutkan?`,
+    );
+    if (!confirm.isConfirmed) return;
 
-  if (!confirm.isConfirmed) return;
+    resettingSignatureId.value = guru.id_guru;
+    try {
+        const result = await resetGuruMasterSignature(guru.id_guru);
+        if (!result.success) {
+            await showError("Gagal", result.message || "Gagal mereset signature guru.");
+            return;
+        }
 
-  resettingSignatureId.value = guru.id_guru;
-  try {
-    const result = await resetGuruMasterSignature(guru.id_guru);
-    if (!result.success) {
-      await showError("Gagal", result.message || "Gagal mereset signature guru.");
-      return;
+        signatureStateMap.value[guru.id_guru] = { exists: false, hasImagePayload: false };
+        delete qrPreviewMap.value[guru.id_guru];
+        delete verificationMap.value[guru.id_guru];
+
+        await showSuccess("Berhasil", `QR TTD ${guru.nama_guru} berhasil direset.`);
+    } catch (error) {
+        console.error("[TTD Master] reset signature error:", error);
+        await showError("Gagal", "Terjadi kesalahan saat mereset signature guru.");
+    } finally {
+        resettingSignatureId.value = null;
     }
-
-    signatureDraftMap.value[guru.id_guru] = "";
-    signatureStateMap.value[guru.id_guru] = {
-      exists: false,
-      hasImagePayload: false,
-    };
-    delete qrPreviewMap.value[guru.id_guru];
-    verificationMap.value[guru.id_guru] = {
-      isValid: false,
-      message: "Belum memiliki master signature aktif",
-      payloadType: "empty",
-    };
-
-    await showSuccess("Berhasil", `Master TTD ${guru.nama_guru} berhasil direset.`);
-  } catch (error) {
-    console.error("[TTD Master] reset signature error:", error);
-    await showError("Gagal", "Terjadi kesalahan saat mereset signature guru.");
-  } finally {
-    resettingSignatureId.value = null;
-  }
 }
 
 async function toggleSigner(guru: Guru) {
-  savingId.value = guru.id_guru;
-  try {
-    const result = await update(guru.id_guru, {
-      is_penandatangan: !guru.is_penandatangan,
-    });
+    savingId.value = guru.id_guru;
+    try {
+        const result = await update(guru.id_guru, { is_penandatangan: !guru.is_penandatangan });
+        if (!result.success) {
+            await showError("Gagal", result.message || "Gagal mengubah status penandatangan.");
+            return;
+        }
 
-    if (!result.success) {
-      await showError("Gagal", result.message || "Gagal mengubah status penandatangan.");
-      return;
+        await showSuccess(
+            "Berhasil",
+            !guru.is_penandatangan
+                ? `${guru.nama_guru} ditetapkan sebagai penandatangan.`
+                : `${guru.nama_guru} dihapus dari penandatangan.`,
+        );
+
+        await fetchData();
+    } catch (error: any) {
+        console.error("[TTD Master] toggle signer error:", error);
+        await showError("Gagal", "Terjadi kesalahan saat mengubah status penandatangan.");
+    } finally {
+        savingId.value = null;
     }
-
-    await showSuccess(
-      "Berhasil",
-      !guru.is_penandatangan
-        ? `${guru.nama_guru} ditetapkan sebagai penandatangan.`
-        : `${guru.nama_guru} dihapus dari penandatangan.`,
-    );
-
-    await fetchData();
-  } catch (error: any) {
-    console.error("[TTD Master] toggle signer error:", error);
-  } finally {
-    savingId.value = null;
-  }
 }
 
+// =====================
+// Pagination & filters
+// =====================
 function changePage(page: number) {
-  pagination.value.page = page;
-  void fetchData();
+    pagination.value.page = page;
+    void fetchData();
 }
 
+function onPageSizeChange() {
+    pagination.value.page = 1;
+    void fetchData();
+}
+
+function resetFilters() {
+    filters.value.search = "";
+    filters.value.status = "all";
+    pagination.value.page = 1;
+    void fetchData();
+}
+
+// Debounced search
+let searchTimer: ReturnType<typeof setTimeout> | null = null;
+watch(
+    () => filters.value.search,
+    () => {
+        if (searchTimer) clearTimeout(searchTimer);
+        searchTimer = setTimeout(() => {
+            pagination.value.page = 1;
+            void fetchData();
+        }, SEARCH_DEBOUNCE_MS);
+    },
+);
+
+// =====================
+// Init
+// =====================
 onMounted(() => {
-  void fetchData();
+    void fetchData();
 });
 
 useHead({ title: "Master TTD Digital | Tata Usaha" });

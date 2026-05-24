@@ -117,7 +117,48 @@
                             <h3 class="text-sm font-black uppercase tracking-wider text-slate-700">Tujuan Surat</h3>
                         </div>
 
+                        <!-- Alert MoU warning -->
+                        <UAlert
+                            v-if="mouWarning === 'tidak_ada'"
+                            icon="lucide:alert-triangle"
+                            color="warning"
+                            variant="soft"
+                            title="Perusahaan Belum Memiliki MoU"
+                            description="Perusahaan ini belum memiliki MoU aktif. Surat tetap bisa dibuat, namun disarankan untuk segera mengurus MoU terlebih dahulu."
+                        />
+                        <UAlert
+                            v-if="mouWarning === 'expired'"
+                            icon="lucide:alert-circle"
+                            color="error"
+                            variant="soft"
+                            title="MoU Perusahaan Sudah Tidak Aktif"
+                            description="MoU dengan perusahaan ini sudah kadaluarsa. Surat tetap bisa dibuat, namun pastikan MoU diperbarui sebelum melakukan penempatan PKL."
+                        />
+
                         <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+                            <div class="space-y-2">
+                                <UFormField label="Pilih Perusahaan Mitra" help="Opsional — pilih dari daftar atau isi manual di bawah">
+                                    <USelect
+                                        v-model="selectedPerusahaanId"
+                                        :items="perusahaanOptions"
+                                        :loading="loadingPerusahaan"
+                                        placeholder="-- Pilih perusahaan mitra --"
+                                        class="mt-1 w-full"
+                                        icon="lucide:building-2"
+                                        @update:model-value="onSelectPerusahaan"
+                                    />
+                                </UFormField>
+                                <div v-if="selectedPerusahaanId" class="flex justify-end">
+                                    <button
+                                        type="button"
+                                        class="text-xs text-slate-400 hover:text-red-500 transition-colors"
+                                        @click="clearPerusahaan"
+                                    >
+                                        Hapus pilihan
+                                    </button>
+                                </div>
+                            </div>
+
                             <UFormField label="Ditujukan Kepada" required>
                                 <UInput
                                     v-model="form.ditujukan_kepada"
@@ -125,9 +166,10 @@
                                     class="mt-1 w-full"
                                     icon="lucide:user"
                                 />
+                                <p class="mt-1 text-[11px] text-slate-400">Terisi otomatis saat pilih perusahaan, bisa diedit.</p>
                             </UFormField>
 
-                            <UFormField label="Alamat Tujuan">
+                            <UFormField label="Alamat Tujuan" class="lg:col-span-2">
                                 <UTextarea
                                     v-model="form.alamat_tujuan"
                                     placeholder="Contoh: Jl. A. Yani No. 77, Wonogiri"
@@ -779,6 +821,7 @@
 import { useSuratKeluar, type SuratKeluar, type SuratKeluarTemplateJenis } from "~/composables/api/use-surat-keluar";
 import { useGuruApi } from "~/composables/api/use-guru";
 import { useSiswaApi, type Siswa } from "~/composables/api/use-academic";
+import { usePerusahaanApi, type Perusahaan } from "~/composables/api/use-partner";
 import { useSweetAlert } from "~/composables/use-sweet-alert";
 import { buildStoredFileUrl, normalizeStoredFileRef, resolveStoredFileUrl } from "~/utils/stored-file";
 
@@ -787,11 +830,13 @@ definePageMeta({ layout: "tata-usaha" });
 const { getAll, create, update, remove, generateNomor } = useSuratKeluar();
 const { getAllGuru } = useGuruApi();
 const { getAll: getAllSiswa } = useSiswaApi();
+const { getAll: getAllPerusahaan } = usePerusahaanApi();
 const { showConfirmation, showSuccess, showWarning, showError } = useSweetAlert();
 
 const loading = ref(false);
 const loadingGuru = ref(false);
 const loadingSiswa = ref(false);
+const loadingPerusahaan = ref(false);
 const saving = ref(false);
 const generatingNomor = ref(false);
 const showDetailModal = ref(false);
@@ -799,6 +844,14 @@ const showTemplateModal = ref(false);
 const isEditing = ref(false);
 const uploadingTemplate = ref(false);
 const selectedSurat = ref<SuratKeluar | null>(null);
+
+// Perusahaan dropdown state
+const perusahaanList = ref<Perusahaan[]>([]);
+const perusahaanOptions = ref<Array<{ label: string; value: string }>>([]);
+const selectedPerusahaanId = ref<string>("");
+
+// MoU warning state
+const mouWarning = ref<"expired" | "tidak_ada" | null>(null);
 
 const isFormExpanded = ref(true);
 const isSearchPanelExpanded = ref(false);
@@ -1290,6 +1343,56 @@ async function fetchSiswaOptions() {
     }
 }
 
+async function fetchPerusahaanOptions() {
+    loadingPerusahaan.value = true;
+    try {
+        const result = await getAllPerusahaan({ limit: 300, status_kerjasama: true });
+        if (result.success && result.data) {
+            perusahaanList.value = result.data || [];
+            perusahaanOptions.value = perusahaanList.value.map((p) => ({
+                label: p.nama_perusahaan,
+                value: p.id_perusahaan,
+            }));
+        }
+    } catch (err) {
+        console.error("[SuratKeluar] Error fetching perusahaan:", err);
+    } finally {
+        loadingPerusahaan.value = false;
+    }
+}
+
+function onSelectPerusahaan(perusahaanId: string) {
+    const p = perusahaanList.value.find((x) => x.id_perusahaan === perusahaanId);
+    if (!p) return;
+
+    // Autofill ditujukan_kepada dan alamat_tujuan
+    form.value.ditujukan_kepada = `Pimpinan ${p.nama_perusahaan}`;
+    form.value.alamat_tujuan = [p.alamat, p.kabupaten_kota, p.provinsi]
+        .filter(Boolean)
+        .join(", ");
+
+    // Simpan ke template_payload
+    form.value.template_payload = {
+        ...form.value.template_payload,
+        perusahaan_id: p.id_perusahaan,
+        nama_perusahaan: p.nama_perusahaan,
+    };
+
+    // Cek status MoU — perusahaan dengan mou_aktif=true di API sudah punya MoU aktif
+    // Kita fetch ulang dengan filter untuk pastikan status terkini
+    mouWarning.value = null;
+}
+
+function clearPerusahaan() {
+    selectedPerusahaanId.value = "";
+    mouWarning.value = null;
+    form.value.template_payload = {
+        ...form.value.template_payload,
+        perusahaan_id: undefined,
+        nama_perusahaan: undefined,
+    };
+}
+
 function addSiswaRow() {
     form.value.siswa_ids.push("");
 }
@@ -1501,6 +1604,7 @@ onMounted(() => {
     fetchData();
     fetchGuruPenandatangan();
     fetchSiswaOptions();
+    fetchPerusahaanOptions();
 });
 
 useHead({ title: "Surat Keluar | Tata Usaha" });

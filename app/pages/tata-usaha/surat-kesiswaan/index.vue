@@ -3,7 +3,7 @@
         <!-- HEADER SECTION -->
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-                <h1 class="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-3">
+                <h1 class="text-xl font-black text-slate-900 tracking-tight flex items-center gap-3">
                     <Icon name="lucide:book-open-check" class="w-8 h-8 text-blue-600" />
                     Surat Kesiswaan
                 </h1>
@@ -36,10 +36,10 @@
                         <Icon :name="isEditing ? 'lucide:pencil-line' : 'lucide:plus-circle'" class="w-6 h-6 text-white" />
                     </div>
                     <div>
-                        <h2 class="text-base font-black text-blue-900 uppercase tracking-widest">
+                        <h2 class="text-sm font-black text-blue-900 uppercase tracking-widest">
                             {{ isEditing ? 'Edit Data Surat' : 'A. Pembuatan Surat Baru' }}
                         </h2>
-                        <p class="text-[10px] text-slate-500 font-bold uppercase tracking-tighter opacity-70">
+                        <p class="text-[9px] text-slate-500 font-bold uppercase tracking-tighter opacity-70">
                             {{ isEditing ? 'Memperbarui data yang sudah ada' : 'Langkah 1 sampai 4' }}
                         </p>
                     </div>
@@ -65,8 +65,8 @@
                     <div class="space-y-4">
                         <div class="flex items-center justify-between gap-4">
                             <div class="flex items-center gap-2 text-blue-600 mb-1">
-                                <span class="flex items-center justify-center w-6 h-6 rounded-full bg-blue-600 text-white text-[10px] font-black">1</span>
-                                <h3 class="text-sm font-black uppercase tracking-wider">Jenis Dokumen</h3>
+                                <span class="flex items-center justify-center w-6 h-6 rounded-full bg-blue-600 text-white text-[9px] font-black">1</span>
+                                <h3 class="text-xs font-black uppercase tracking-wider">Jenis Dokumen</h3>
                             </div>
                             <UBadge :color="isSingleSiswaDocument ? 'warning' : 'primary'" variant="subtle" class="font-black rounded-full px-3 py-1 uppercase tracking-wider">
                                 {{ isSingleSiswaDocument ? 'Satu penerima' : 'Bisa banyak penerima' }}
@@ -97,15 +97,15 @@
                                         {{ item.badge }}
                                     </UBadge>
                                 </div>
-                                <p class="mt-4 text-sm font-black text-slate-900 leading-snug">{{ item.label }}</p>
-                                <p class="mt-2 text-xs text-slate-500 font-medium leading-relaxed">{{ item.description }}</p>
+                                <p class="mt-4 text-xs font-black text-slate-900 leading-snug">{{ item.label }}</p>
+                                <p class="mt-2 text-[11px] text-slate-500 font-medium leading-relaxed">{{ item.description }}</p>
                             </button>
                         </div>
 
                         <div v-if="isTugasDocument" class="group space-y-3 pt-2">
                             <div class="flex items-center gap-2 text-blue-600 mb-1">
-                                <span class="flex items-center justify-center w-6 h-6 rounded-full bg-blue-600 text-white text-[10px] font-black">2</span>
-                                <h3 class="text-sm font-black uppercase tracking-wider group-hover:translate-x-1 transition-transform">Dasar Penugasan (Referensi)</h3>
+                                <span class="flex items-center justify-center w-6 h-6 rounded-full bg-blue-600 text-white text-[9px] font-black">2</span>
+                                <h3 class="text-xs font-black uppercase tracking-wider group-hover:translate-x-1 transition-transform">Dasar Penugasan (Referensi)</h3>
                             </div>
                             <USelect
                                 v-model="form.dasar_penugasan_id"
@@ -127,8 +127,8 @@
                         </div>
                         
                         <div class="flex items-center gap-2 text-blue-600 mb-2">
-                            <span class="flex items-center justify-center w-6 h-6 rounded-full bg-blue-600 text-white text-[10px] font-black">{{ isTugasDocument ? '3' : '2' }}</span>
-                            <h3 class="text-sm font-black uppercase tracking-wider group-hover:translate-x-1 transition-transform">
+                            <span class="flex items-center justify-center w-6 h-6 rounded-full bg-blue-600 text-white text-[9px] font-black">{{ isTugasDocument ? '3' : '2' }}</span>
+                            <h3 class="text-xs font-black uppercase tracking-wider group-hover:translate-x-1 transition-transform">
                                 {{ isTugasDocument ? 'Detail Informasi Penugasan' : isDispensasiDocument ? 'Detail Dispensasi' : 'Detail Surat Keterangan' }}
                             </h3>
                         </div>
@@ -139,8 +139,8 @@
                                     <Icon :name="activeDocumentCard.icon" class="w-5 h-5" />
                                 </div>
                                 <div>
-                                    <p class="text-sm font-black text-slate-900">{{ activeDocumentCard.label }}</p>
-                                    <p class="text-xs font-medium text-slate-500 leading-relaxed">{{ activeDocumentCard.description }}</p>
+                                    <p class="text-xs font-black text-slate-900">{{ activeDocumentCard.label }}</p>
+                                    <p class="text-[11px] font-medium text-slate-500 leading-relaxed">{{ activeDocumentCard.description }}</p>
                                 </div>
                             </div>
                             <UBadge :color="isSingleSiswaDocument ? 'warning' : 'primary'" variant="soft" class="font-black rounded-full px-3 py-1 uppercase tracking-wider self-start md:self-auto">
@@ -261,8 +261,8 @@
                     <!-- SECTION 4: PERSONIL & WAKTU -->
                     <div class="space-y-6 p-6 border border-slate-100 rounded-2xl bg-white shadow-inner shadow-slate-100/50 group">
                         <div class="flex items-center gap-2 text-blue-600 mb-2">
-                            <span class="flex items-center justify-center w-6 h-6 rounded-full bg-blue-600 text-white text-[10px] font-black">{{ isTugasDocument ? '4' : '3' }}</span>
-                            <h3 class="text-sm font-black uppercase tracking-wider group-hover:translate-x-1 transition-transform">
+                            <span class="flex items-center justify-center w-6 h-6 rounded-full bg-blue-600 text-white text-[9px] font-black">{{ isTugasDocument ? '4' : '3' }}</span>
+                            <h3 class="text-xs font-black uppercase tracking-wider group-hover:translate-x-1 transition-transform">
                                 {{ showDateSection ? `Pilih ${selectedPersonLabel} & Tentukan Waktu` : `Pilih ${selectedPersonLabel}` }}
                             </h3>
                         </div>
@@ -290,7 +290,7 @@
                                 </div>
 
                                 <div class="flex items-center justify-between px-1">
-                                    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Daftar {{ selectedPersonLabel }} ({{ filteredSiswaList.length }})</span>
+                                    <span class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Daftar {{ selectedPersonLabel }} ({{ filteredSiswaList.length }})</span>
                                     <UButton 
                                         v-if="!isSingleSiswaDocument"
                                         variant="link" 
@@ -311,7 +311,7 @@
                                         </div>
                                         <div v-else-if="filteredSiswaList.length === 0" class="p-12 text-center">
                                             <Icon name="lucide:users" class="w-10 h-10 text-slate-200 mb-2 mx-auto" />
-                                            <p class="text-slate-400 text-sm italic font-medium">Data {{ selectedPersonLabel.toLowerCase() }} tidak ditemukan</p>
+                                            <p class="text-slate-400 text-xs italic font-medium">Data {{ selectedPersonLabel.toLowerCase() }} tidak ditemukan</p>
                                         </div>
                                         <div v-for="siswa in filteredSiswaList" :key="siswa.id_siswa" 
                                             :class="[
@@ -339,8 +339,8 @@
                                                 <div v-if="isSiswaSelected(siswa.id_siswa)" class="w-2 h-2 rounded-full bg-white"></div>
                                             </div>
                                             <div class="flex flex-col flex-1">
-                                                <span class="text-sm font-black text-slate-800 uppercase tracking-tight group-hover:text-blue-700 transition-colors">{{ siswa.nama_siswa }}</span>
-                                                <div class="flex items-center gap-2 text-[10px] text-slate-500 font-bold uppercase">
+                                                <span class="text-xs font-black text-slate-800 uppercase tracking-tight group-hover:text-blue-700 transition-colors">{{ siswa.nama_siswa }}</span>
+                                                <div class="flex items-center gap-2 text-[9px] text-slate-500 font-bold uppercase">
                                                     <span>{{ siswa.kelas?.nama_kelas }}</span>
                                                     <span class="w-1 h-1 rounded-full bg-slate-300"></span>
                                                     <span>NIS: {{ siswa.nis }}</span>
@@ -356,16 +356,16 @@
                             <div class="lg:col-span-7 space-y-6">
                                 <div class="space-y-3">
                                     <div class="flex items-center justify-between">
-                                        <label class="text-xs font-black text-slate-700 uppercase tracking-wider flex items-center gap-2">
+                                        <label class="text-[11px] font-black text-slate-700 uppercase tracking-wider flex items-center gap-2">
                                             Daftar {{ selectedPersonLabel }} Terpilih
-                                            <span v-if="selectedSiswa.length > 0" class="px-2 py-0.5 bg-blue-600 text-white rounded-full text-[10px] shadow-sm">{{ selectedSiswa.length }}</span>
+                                            <span v-if="selectedSiswa.length > 0" class="px-2 py-0.5 bg-blue-600 text-white rounded-full text-[9px] shadow-sm">{{ selectedSiswa.length }}</span>
                                         </label>
                                         <UButton 
                                             v-if="selectedSiswa.length > 0 && !isEditing"
                                             variant="ghost" 
                                             color="error" 
                                             size="xs" 
-                                            class="font-bold text-[10px] uppercase tracking-tighter hover:bg-red-50"
+                                            class="font-bold text-[9px] uppercase tracking-tighter hover:bg-red-50"
                                             @click="selectedSiswa = []"
                                         >
                                             {{ isSingleSiswaDocument ? 'Hapus Pilihan' : 'Hapus Semua' }}
@@ -375,7 +375,7 @@
                                     <div class="border-2 border-dashed border-slate-200 rounded-2xl bg-slate-50/50 p-5 min-h-[180px] max-h-[220px] overflow-y-auto custom-scrollbar transition-all duration-300 hover:border-blue-200 shadow-inner ring-1 ring-blue-50">
                                         <div v-if="selectedSiswa.length === 0" class="flex flex-col items-center justify-center h-full py-8 text-slate-400">
                                             <Icon name="lucide:user-plus" class="w-8 h-8 mb-2 opacity-20" />
-                                            <p class="text-sm font-bold uppercase tracking-tighter opacity-50">Belum ada {{ selectedPersonLabel.toLowerCase() }} yang dipilih</p>
+                                            <p class="text-xs font-bold uppercase tracking-tighter opacity-50">Belum ada {{ selectedPersonLabel.toLowerCase() }} yang dipilih</p>
                                         </div>
                                         <div v-else class="flex flex-wrap gap-2">
                                             <div 
@@ -383,7 +383,7 @@
                                                 :key="s.id_siswa"
                                                 class="flex items-center gap-2 pl-3 pr-1 py-1.5 bg-white border border-blue-100 rounded-xl shadow-sm animate-in fade-in zoom-in duration-200 ring-1 ring-blue-50"
                                             >
-                                                <span class="text-xs font-black text-blue-800 uppercase tracking-tight">{{ s.nama_siswa }}</span>
+                                                <span class="text-[11px] font-black text-blue-800 uppercase tracking-tight">{{ s.nama_siswa }}</span>
                                                 <UButton 
                                                     v-if="!isEditing"
                                                     variant="ghost" 
@@ -400,7 +400,7 @@
                                 </div>
 
                                 <div v-if="showDateSection" class="bg-blue-50/50 p-6 rounded-2xl border border-blue-100 space-y-5 shadow-sm ring-1 ring-blue-50">
-                                    <h4 class="text-xs font-black text-blue-700 uppercase tracking-widest flex items-center gap-2">
+                                    <h4 class="text-[11px] font-black text-blue-700 uppercase tracking-widest flex items-center gap-2">
                                         <Icon name="lucide:calendar-clock" class="w-4 h-4" />
                                         Waktu Pelaksanaan
                                     </h4>
@@ -438,14 +438,14 @@
                                     'px-16 font-black py-4 shadow-xl transition-all rounded-2xl group active:scale-95',
                                     isEditing ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-100' : 'bg-blue-600 hover:bg-blue-700 shadow-blue-100'
                                 ]" 
-                                @click="handleGenerate"
+                                @click="handleGenerate()"
                                 :loading="saving"
                             >
                                 <Icon :name="isEditing ? 'lucide:save' : 'lucide:printer'" class="w-6 h-6 mr-3 group-hover:rotate-12 transition-transform" />
                                 {{ submitButtonLabel }}
                             </UButton>
                         </div>
-                        <p v-if="!isEditing" class="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                        <p v-if="!isEditing" class="text-[9px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
                             <Icon name="lucide:info" class="w-3 h-3" />
                             {{ submitHelpText }}
                         </p>
@@ -464,7 +464,7 @@
                     <div class="p-2 bg-slate-100 rounded-lg shadow-sm border border-slate-200">
                         <Icon name="lucide:database" class="w-5 h-5 text-slate-600" />
                     </div>
-                    <h2 class="text-sm font-black text-slate-700 uppercase tracking-wider">B. MONITORING & RIWAYAT SURAT</h2>
+                    <h2 class="text-xs font-black text-slate-700 uppercase tracking-wider">B. MONITORING & RIWAYAT SURAT</h2>
                 </div>
                 <Icon 
                     :name="isMonitoringExpanded ? 'lucide:chevron-up' : 'lucide:chevron-down'" 
@@ -476,7 +476,7 @@
                 <!-- Filters -->
                 <div class="flex flex-col sm:flex-row gap-4 items-end">
                     <div class="flex-1 space-y-1">
-                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Pencarian Cepat</label>
+                        <label class="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">Pencarian Cepat</label>
                         <UInput
                             v-model="filters.search"
                             placeholder="Cari nomor surat, nama siswa, atau keperluan..."
@@ -513,7 +513,7 @@
                         </template>
                         <template #nama-cell="{ row }">
                             <div class="flex flex-col py-1">
-                                <span class="font-black text-slate-800 uppercase tracking-tight text-xs">{{ row.original.nama }}</span>
+                                <span class="font-black text-slate-800 uppercase tracking-tight text-[11px]">{{ row.original.nama }}</span>
                                 <div class="flex items-center gap-1.5 text-[9px] text-slate-500 font-bold uppercase tracking-tighter">
                                     <Icon name="lucide:graduation-cap" class="w-3 h-3" />
                                     {{ row.original.kelas || '-' }}
@@ -594,7 +594,7 @@
                             Prev
                         </UButton>
                         <div class="flex items-center gap-1">
-                            <span class="text-xs font-black px-4 py-1.5 bg-blue-600 text-white shadow-md shadow-blue-100 rounded-xl">{{ pagination.page }}</span>
+                            <span class="text-[11px] font-black px-4 py-1.5 bg-blue-600 text-white shadow-md shadow-blue-100 rounded-xl">{{ pagination.page }}</span>
                         </div>
                         <UButton 
                             variant="outline" 
@@ -614,7 +614,7 @@
 
         <!-- Detail Modal -->
         <UModal 
-            v-model="showDetailModal" 
+            v-model:open="showDetailModal" 
             title="Informasi Detail Surat" 
             description="Detail lengkap surat kesiswaan yang dipilih"
             size="lg"
@@ -623,24 +623,24 @@
                 <div v-if="selectedSurat" class="space-y-8">
                     <div class="flex items-start justify-between bg-blue-50/50 p-6 rounded-2xl border border-blue-100 shadow-inner ring-1 ring-blue-50">
                         <div class="space-y-1">
-                            <p class="text-[10px] uppercase tracking-widest text-slate-400 font-black">Nomor Surat Terdaftar</p>
-                            <p class="font-black text-blue-700 text-2xl tracking-tighter">{{ selectedSurat.nomor_surat || 'BELUM TERBIT' }}</p>
+                            <p class="text-[9px] uppercase tracking-widest text-slate-400 font-black">Nomor Surat Terdaftar</p>
+                            <p class="font-black text-blue-700 text-xl tracking-tighter">{{ selectedSurat.nomor_surat || 'BELUM TERBIT' }}</p>
                         </div>
-                        <UBadge :color="getStatusColor(selectedSurat.status)" variant="solid" class="font-black uppercase tracking-widest px-4 py-1.5 rounded-full text-[10px] shadow-md">
+                        <UBadge :color="getStatusColor(selectedSurat.status)" variant="solid" class="font-black uppercase tracking-widest px-4 py-1.5 rounded-full text-[9px] shadow-md">
                             {{ selectedSurat.status }}
                         </UBadge>
                     </div>
 
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
                         <div class="space-y-1">
-                            <p class="text-[10px] uppercase tracking-widest text-slate-400 font-black">Kategori Dokumen</p>
+                            <p class="text-[9px] uppercase tracking-widest text-slate-400 font-black">Kategori Dokumen</p>
                             <div class="flex items-center gap-2">
                                 <Icon name="lucide:file-type" class="w-4 h-4 text-slate-400" />
-                                <p class="font-bold text-slate-700 uppercase text-xs tracking-tight">{{ selectedSurat.jenis }}</p>
+                                <p class="font-bold text-slate-700 uppercase text-[11px] tracking-tight">{{ selectedSurat.jenis }}</p>
                             </div>
                         </div>
                         <div class="space-y-1 md:text-right">
-                            <p class="text-[10px] uppercase tracking-widest text-slate-400 font-black">Tanggal Penerbitan</p>
+                            <p class="text-[9px] uppercase tracking-widest text-slate-400 font-black">Tanggal Penerbitan</p>
                             <div class="flex items-center md:justify-end gap-2 text-slate-700">
                                 <Icon name="lucide:calendar" class="w-4 h-4 text-slate-400" />
                                 <p class="font-bold">{{ formatDate(selectedSurat.tanggal_surat) }}</p>
@@ -649,14 +649,14 @@
                     </div>
 
                     <div class="space-y-3 p-5 rounded-2xl bg-slate-50 border border-slate-100 shadow-inner">
-                        <p class="text-[10px] uppercase tracking-widest text-slate-400 font-black ml-1">Personil Terkait</p>
+                        <p class="text-[9px] uppercase tracking-widest text-slate-400 font-black ml-1">Personil Terkait</p>
                         <div class="flex items-center gap-4 bg-white p-4 rounded-xl border border-slate-100 shadow-sm">
                             <div class="w-12 h-12 rounded-full bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 shadow-inner">
                                 <Icon name="lucide:user" class="w-6 h-6" />
                             </div>
                             <div>
                                 <p class="font-black text-slate-800 uppercase tracking-tight">{{ selectedSurat.nama }}</p>
-                                <p v-if="selectedSurat.kelas" class="text-xs font-bold text-emerald-600 uppercase tracking-tighter flex items-center gap-1">
+                                <p v-if="selectedSurat.kelas" class="text-[11px] font-bold text-emerald-600 uppercase tracking-tighter flex items-center gap-1">
                                     <Icon name="lucide:award" class="w-3.5 h-3.5" />
                                     {{ selectedSurat.kelas }}
                                 </p>
@@ -665,7 +665,7 @@
                     </div>
 
                     <div class="space-y-2">
-                        <p class="text-[10px] uppercase tracking-widest text-slate-400 font-black ml-1">Perihal / Keperluan</p>
+                        <p class="text-[9px] uppercase tracking-widest text-slate-400 font-black ml-1">Perihal / Keperluan</p>
                         <div class="relative">
                             <div class="absolute -top-3 -left-3 text-slate-100 pointer-events-none">
                                 <Icon name="lucide:quote" class="w-12 h-12 rotate-180" />
@@ -692,6 +692,9 @@
 
 <script setup lang="ts">
 import { useSuratKesiswaanPage } from "../../../composables/pages/tata-usaha/use-surat-kesiswaan-page";
+
+definePageMeta({ layout: "tata-usaha" });
+useHead({ title: "Surat Kesiswaan | Tata Usaha" });
 
 const vm = useSuratKesiswaanPage();
 
@@ -750,12 +753,6 @@ const {
     hasGeneratedFile,
     downloadGeneratedFile,
 } = vm;
-
-// @ts-ignore Nuxt macro is auto-injected at runtime
-definePageMeta({ layout: "tata-usaha" });
-
-// @ts-ignore Nuxt composable is auto-injected at runtime
-useHead({ title: "Surat Kesiswaan | Tata Usaha" });
 </script>
 
 <style scoped>

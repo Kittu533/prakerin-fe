@@ -207,6 +207,8 @@ export function useSiswaApi() {
     limit?: number;
     id_kelas?: string;
     id_tahun_ajaran?: string;
+    id_perusahaan?: string;
+    id_guru?: string;
     search?: string;
   }) {
     const query = new URLSearchParams();
@@ -215,6 +217,9 @@ export function useSiswaApi() {
     if (params?.id_kelas) query.append("id_kelas", String(params.id_kelas));
     if (params?.id_tahun_ajaran)
       query.append("id_tahun_ajaran", String(params.id_tahun_ajaran));
+    if (params?.id_perusahaan)
+      query.append("id_perusahaan", String(params.id_perusahaan));
+    if (params?.id_guru) query.append("id_guru", String(params.id_guru));
     if (params?.search) query.append("search", params.search);
 
     const { data } = await apiFetch<PaginatedResponse<any>>(
@@ -223,6 +228,18 @@ export function useSiswaApi() {
       { method: "GET" },
       true,
     );
+    return data;
+  }
+
+  async function getPklStats() {
+    const { data } = await apiFetch<
+      SingleResponse<{
+        total_siswa_pkl: number;
+        total_perusahaan: number;
+        total_guru_pembimbing: number;
+        akan_selesai_30_hari: number;
+      }>
+    >("CoreService", `/siswa/pkl/stats`, { method: "GET" }, true);
     return data;
   }
 
@@ -434,6 +451,7 @@ export function useSiswaApi() {
   return {
     getAll,
     getPklStudents,
+    getPklStats,
     getById,
     create,
     update,

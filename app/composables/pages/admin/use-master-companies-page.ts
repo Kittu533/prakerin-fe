@@ -240,6 +240,26 @@ export function useMasterCompaniesPage() {
       cell: ({ row }) => {
         const perusahaan = row.original;
         const active = Boolean(perusahaan.status_kerjasama);
+        const mouStatus = perusahaan.mou_status ?? "tidak_ada";
+        const mouBerakhir = perusahaan.mou_berakhir;
+
+        const mouBadgeClass = {
+          aktif: "bg-emerald-100 text-emerald-700",
+          expired: "bg-red-100 text-red-700",
+          tidak_ada: "bg-slate-100 text-slate-500",
+        }[mouStatus];
+
+        const mouLabel = {
+          aktif: "MoU Aktif",
+          expired: "MoU Expired",
+          tidak_ada: "Belum Ada MoU",
+        }[mouStatus];
+
+        const mouSubtext = mouStatus === "aktif" && mouBerakhir
+          ? `s/d ${new Date(mouBerakhir).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}`
+          : mouStatus === "expired" && mouBerakhir
+          ? `Berakhir ${new Date(mouBerakhir).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}`
+          : null;
 
         return h("div", { class: "space-y-2" }, [
           h(
@@ -254,10 +274,13 @@ export function useMasterCompaniesPage() {
             active ? "Aktif" : "Nonaktif",
           ),
           h(
-            "p",
-            { class: "text-xs text-slate-500" },
-            filters.value.arsip ? "Tersimpan di arsip" : "Siap digunakan di modul lain",
+            "span",
+            { class: `inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${mouBadgeClass}` },
+            mouLabel,
           ),
+          mouSubtext
+            ? h("p", { class: "text-[10px] text-slate-400" }, mouSubtext)
+            : null,
         ]);
       },
     },
