@@ -106,6 +106,12 @@
                 <p v-if="row.absensi?.keterangan" class="mt-1 max-w-[220px] text-xs text-slate-500">
                   {{ row.absensi.keterangan }}
                 </p>
+                <p v-if="latestCorrection(row)?.status_persetujuan === 'menunggu'" class="mt-2">
+                  <UBadge color="warning" variant="soft">Koreksi menunggu review</UBadge>
+                </p>
+                <p v-else-if="latestCorrection(row)?.status_persetujuan === 'ditolak'" class="mt-2">
+                  <UBadge color="error" variant="soft">Koreksi ditolak</UBadge>
+                </p>
               </td>
               <td class="px-4 py-3 align-top text-slate-700">
                 <p>Masuk: <span class="font-medium">{{ formatAttendanceTime(row.absensi?.waktu_masuk) }}</span></p>
@@ -131,6 +137,16 @@
                     {{ row.completionLabel }}
                   </UBadge>
                 </p>
+                <UButton
+                  v-if="canRequestCorrection(row)"
+                  class="mt-3"
+                  color="warning"
+                  size="xs"
+                  variant="soft"
+                  @click="openCorrection(row)"
+                >
+                  Ajukan Koreksi
+                </UButton>
               </td>
               <td class="px-4 py-3 align-top">
                 <div class="flex flex-col gap-2">
@@ -205,6 +221,55 @@
         </div>
       </div>
     </div>
+
+    <div
+      v-if="correctionTarget"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4"
+      @click.self="closeCorrection"
+    >
+      <div class="w-full max-w-lg overflow-hidden rounded-xl bg-white shadow-2xl">
+        <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+          <div>
+            <p class="font-semibold text-slate-900">Ajukan Koreksi Absensi</p>
+            <p class="text-xs text-slate-500">{{ correctionTarget.dateLabel }}</p>
+          </div>
+          <button class="rounded-lg p-2 text-slate-500 hover:bg-slate-100" type="button" @click="closeCorrection">
+            <Icon name="lucide:x" class="h-5 w-5" />
+          </button>
+        </div>
+        <div class="space-y-4 p-4">
+          <UAlert
+            color="warning"
+            variant="soft"
+            title="Koreksi hanya untuk izin atau sakit"
+            description="Status hadir tidak bisa diajukan untuk tanggal lampau karena harus divalidasi dari jam server dan GPS saat absensi."
+          />
+          <UFormField label="Status koreksi">
+            <select
+              v-model="correctionForm.requested_status"
+              class="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none transition focus:border-sky-400 focus:ring-2 focus:ring-sky-100"
+            >
+              <option value="izin">Izin</option>
+              <option value="sakit">Sakit</option>
+            </select>
+          </UFormField>
+          <UFormField label="Alasan koreksi">
+            <UTextarea
+              v-model="correctionForm.alasan"
+              :rows="4"
+              placeholder="Contoh: Sakit dan tidak sempat mengisi absensi pada tanggal tersebut."
+              class="w-full"
+            />
+          </UFormField>
+          <div class="flex justify-end gap-2">
+            <UButton color="neutral" variant="outline" @click="closeCorrection">Batal</UButton>
+            <UButton color="warning" :loading="submittingCorrection" @click="submitCorrection">
+              Kirim Koreksi
+            </UButton>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -245,6 +310,12 @@ const selectedSelfieUrl = ref('')
 const openingSelfieId = ref('')
 const selfieUrls = ref<Record<string, string>>({})
 const selfieObjectUrls = new Set<string>()
+const correctionTarget = ref<DailyRow | null>(null)
+const correctionForm = reactive({
+  requested_status: 'izin' as 'izin' | 'sakit',
+  alasan: '',
+})
+const submittingCorrection = ref(false)
 
 const summary = computed(() => ({
   total: rows.value.length,
@@ -434,6 +505,68 @@ function logbookColor(status?: string): 'success' | 'warning' | 'error' | 'neutr
   if (status === 'menunggu' || status === 'revisi') return 'warning'
   if (status === 'ditolak') return 'error'
   return 'neutral'
+}
+
+function latestCorrection(row: DailyRow) {
+  return row.absensi?.koreksi?.[0] || null
+}
+
+function canRequestCorrection(row: DailyRow) {
+  if (!row.absensi?.id_absensi) return false
+  if (row.absensi.status_absensi !== 'alpa' && row.absensi.status_absensi !== 'alpha') return false
+  return latestCorrection(row)?.status_persetujuan !== 'menunggu'
+}
+
+function openCorrection(row: DailyRow) {
+  correctionTarget.value = row
+  correctionForm.requested_status = 'izin'
+  correctionForm.alasan = ''
+}
+
+function closeCorrection() {
+  correctionTarget.value = null
+  correctionForm.alasan = ''
+  correctionForm.requested_status = 'izin'
+}
+
+async function submitCorrection() {
+  if (!correctionTarget.value?.absensi?.id_absensi) return
+  if (correctionForm.alasan.trim().length < 5) {
+    toast.add({
+      title: 'Alasan terlalu singkat',
+      description: 'Isi alasan koreksi minimal 5 karakter.',
+      color: 'warning',
+    })
+    return
+  }
+
+  submittingCorrection.value = true
+  try {
+    const response = await absensiApi.requestCorrection(correctionTarget.value.absensi.id_absensi, {
+      requested_status: correctionForm.requested_status,
+      alasan: correctionForm.alasan.trim(),
+    })
+
+    if (!response.success) {
+      throw new Error(response.message)
+    }
+
+    toast.add({
+      title: 'Koreksi diajukan',
+      description: 'Koreksi absensi menunggu review guru pembimbing.',
+      color: 'success',
+    })
+    closeCorrection()
+    await loadData()
+  } catch (error: any) {
+    toast.add({
+      title: 'Gagal mengajukan koreksi',
+      description: error?.message || 'Coba beberapa saat lagi.',
+      color: 'error',
+    })
+  } finally {
+    submittingCorrection.value = false
+  }
 }
 
 async function openSelfie(row: DailyRow) {

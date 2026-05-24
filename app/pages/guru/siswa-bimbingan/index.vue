@@ -12,7 +12,12 @@
                     Kelola dan pantau siswa PKL bimbingan Anda
                 </p>
             </div>
-            <UButton color="primary" disabled>
+            <UButton
+                color="primary"
+                :loading="exporting"
+                :disabled="loading || filteredStudents.length === 0"
+                @click="exportData"
+            >
                 <Icon name="lucide:download" class="w-4 h-4 mr-2" />
                 Export Data
             </UButton>
@@ -96,6 +101,7 @@ const { getMyStudents } = usePenempatanApi();
 
 // State
 const loading = ref(true);
+const exporting = ref(false);
 const filterStatus = ref<string | null>(null);
 const students = ref<any[]>([]);
 const stats = reactive({ totalSiswa: 0, aktif: 0, selesai: 0, belowTarget: 0 });
@@ -116,6 +122,22 @@ function getInitials(name: string): string {
         .join("")
         .toUpperCase()
         .slice(0, 2);
+}
+
+function sanitizeFileName(value: string) {
+    return value.replace(/[^a-zA-Z0-9-_]+/g, "_").replace(/^_+|_+$/g, "");
+}
+
+function getExportRows(rows: any[]) {
+    return rows.map((student, index) => ({
+        No: index + 1,
+        "Nama Siswa": student.nama,
+        NIS: student.nis,
+        Kelas: student.kelas,
+        Industri: student.industri,
+        "Kehadiran (%)": student.kehadiran,
+        Status: student.status,
+    }));
 }
 
 // Generate URL-friendly ID from UUID — use full UUID as the path segment
@@ -286,6 +308,54 @@ async function loadData() {
         toast.add({ title: "Gagal memuat data siswa", color: "error" });
     } finally {
         loading.value = false;
+    }
+}
+
+async function exportData() {
+    if (filteredStudents.value.length === 0) {
+        toast.add({
+            title: "Tidak ada data",
+            description: "Data siswa bimbingan untuk diexport masih kosong.",
+            color: "warning",
+        });
+        return;
+    }
+
+    exporting.value = true;
+    try {
+        const XLSX = await import("xlsx").then((m) => m.default || m);
+        const worksheet = XLSX.utils.json_to_sheet(getExportRows(filteredStudents.value));
+        const workbook = XLSX.utils.book_new();
+
+        worksheet["!cols"] = [
+            { wch: 6 },
+            { wch: 28 },
+            { wch: 14 },
+            { wch: 16 },
+            { wch: 30 },
+            { wch: 14 },
+            { wch: 14 },
+        ];
+
+        XLSX.utils.book_append_sheet(workbook, worksheet, "Siswa Bimbingan");
+
+        const statusLabel = filterStatus.value ? sanitizeFileName(filterStatus.value) : "Semua";
+        const date = new Date().toISOString().slice(0, 10);
+        XLSX.writeFile(workbook, `Siswa_Bimbingan_${statusLabel}_${date}.xlsx`);
+
+        toast.add({
+            title: "Export berhasil",
+            description: `${filteredStudents.value.length} data siswa bimbingan berhasil diexport.`,
+            color: "success",
+        });
+    } catch (error: any) {
+        toast.add({
+            title: "Export gagal",
+            description: error?.message || "Data siswa bimbingan tidak berhasil diexport.",
+            color: "error",
+        });
+    } finally {
+        exporting.value = false;
     }
 }
 

@@ -448,6 +448,23 @@ export function useGuruApi() {
     return data;
   }
 
+  async function getAbsensiCorrections(params?: {
+    page?: number;
+    limit?: number;
+  }) {
+    const query = new URLSearchParams();
+    if (params?.page) query.append("page", String(params.page));
+    if (params?.limit) query.append("limit", String(params.limit));
+
+    const { data } = await apiFetch<PaginatedResponse<any>>(
+      "PlacementService",
+      `/absensi/koreksi/pending?${query.toString()}`,
+      { method: "GET" },
+      true,
+    );
+    return data;
+  }
+
   async function getAbsensiSelfieSignedUrl(idAbsensi: string) {
     const { data } = await apiFetch<SingleResponse<{ url: string; expiresAt: string }>>(
       'PlacementService',
@@ -465,6 +482,32 @@ export function useGuruApi() {
       {
         method: "POST",
         data: { validasi_guru: true, keterangan },
+      },
+      true,
+    );
+    return data;
+  }
+
+  async function approveAbsensiCorrection(idKoreksi: string, catatan_reviewer?: string) {
+    const { data } = await apiFetch<SingleResponse<any>>(
+      "PlacementService",
+      `/absensi/koreksi/${idKoreksi}/approve`,
+      {
+        method: "POST",
+        data: { catatan_reviewer },
+      },
+      true,
+    );
+    return data;
+  }
+
+  async function rejectAbsensiCorrection(idKoreksi: string, catatan_reviewer?: string) {
+    const { data } = await apiFetch<SingleResponse<any>>(
+      "PlacementService",
+      `/absensi/koreksi/${idKoreksi}/reject`,
+      {
+        method: "POST",
+        data: { catatan_reviewer },
       },
       true,
     );
@@ -525,8 +568,11 @@ export function useGuruApi() {
     getDetailSiswaBimbingan,
     getLogbookByPenempatan,
     getAbsensiByPenempatan,
+    getAbsensiCorrections,
     getAbsensiSelfieSignedUrl,
     validateAbsensi,
+    approveAbsensiCorrection,
+    rejectAbsensiCorrection,
     reviewLogbook,
     getStatsByPenempatan,
   };

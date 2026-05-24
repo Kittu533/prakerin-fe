@@ -183,6 +183,90 @@
             <p class="text-xs text-slate-500 mt-2">
                 {{ stats.days }} dari {{ stats.totalDays }} hari PKL selesai
             </p>
+
+            <div class="mt-4 grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-3">
+                <div
+                    class="rounded-xl border p-4"
+                    :class="
+                        attendanceCompletion.isBehind
+                            ? 'border-amber-200 bg-amber-50'
+                            : 'border-green-200 bg-green-50'
+                    "
+                >
+                    <div
+                        class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+                    >
+                        <div>
+                            <p
+                                class="text-sm font-semibold"
+                                :class="
+                                    attendanceCompletion.isBehind
+                                        ? 'text-amber-900'
+                                        : 'text-green-900'
+                                "
+                            >
+                                Kelengkapan Absensi
+                            </p>
+                            <p
+                                class="text-xs mt-1"
+                                :class="
+                                    attendanceCompletion.isBehind
+                                        ? 'text-amber-700'
+                                        : 'text-green-700'
+                                "
+                            >
+                                {{ attendanceCompletion.message }}
+                            </p>
+                        </div>
+                        <div class="text-left sm:text-right">
+                            <p
+                                class="text-2xl font-bold"
+                                :class="
+                                    attendanceCompletion.isBehind
+                                        ? 'text-amber-700'
+                                        : 'text-green-700'
+                                "
+                            >
+                                {{ attendanceCompletion.percent }}%
+                            </p>
+                            <p class="text-xs text-slate-500">
+                                {{ attendanceStats.recordedDays }} /
+                                {{ attendanceStats.requiredDays }} hari
+                            </p>
+                        </div>
+                    </div>
+                    <div
+                        class="mt-3 h-2 rounded-full overflow-hidden"
+                        :class="
+                            attendanceCompletion.isBehind
+                                ? 'bg-amber-100'
+                                : 'bg-green-100'
+                        "
+                    >
+                        <div
+                            class="h-full rounded-full transition-all"
+                            :class="
+                                attendanceCompletion.isBehind
+                                    ? 'bg-amber-500'
+                                    : 'bg-green-500'
+                            "
+                            :style="{
+                                width: `${attendanceCompletion.percent}%`,
+                            }"
+                        />
+                    </div>
+                </div>
+
+                <UButton
+                    v-if="attendanceCompletion.isBehind"
+                    to="/siswa/aktivitas-harian"
+                    color="warning"
+                    variant="soft"
+                    class="justify-center self-stretch"
+                >
+                    Lengkapi Hari Ini
+                </UButton>
+            </div>
         </div>
 
         <!-- Quick Actions -->
@@ -459,6 +543,12 @@ const attendance = reactive({
     checkInTime: "",
 });
 
+const attendanceStats = reactive({
+    requiredDays: 0,
+    recordedDays: 0,
+    missedDays: 0,
+});
+
 const stats = reactive({
     totalLogbook: 0,
     approved: 0,
@@ -499,6 +589,38 @@ const currentDate = computed(() => {
 const progress = computed(() => {
     if (stats.totalDays <= 0) return 0;
     return Math.min(100, Math.round((stats.days / stats.totalDays) * 100));
+});
+
+const attendanceCompletion = computed(() => {
+    const requiredDays = attendanceStats.requiredDays || stats.days;
+    const recordedDays = attendanceStats.recordedDays;
+    const percent =
+        requiredDays > 0
+            ? Math.min(100, Math.round((recordedDays / requiredDays) * 100))
+            : 0;
+    const missedDays = Math.max(requiredDays - recordedDays, 0);
+
+    if (requiredDays === 0) {
+        return {
+            percent: 0,
+            isBehind: false,
+            message: "PKL belum mulai, absensi belum wajib diisi.",
+        };
+    }
+
+    if (missedDays > 0) {
+        return {
+            percent,
+            isBehind: true,
+            message: `${missedDays} hari kerja PKL belum tercatat hadir, izin, atau sakit. Mulai dari hari ini dulu agar ritmenya kembali aman.`,
+        };
+    }
+
+    return {
+        percent,
+        isBehind: false,
+        message: "Absensi sudah sesuai dengan hari PKL yang berjalan.",
+    };
 });
 
 // Pagination computed
@@ -671,6 +793,41 @@ function computeWeeklyAttendance(
     weeklyAttendanceData.value = { labels, data };
 }
 
+function computeAttendanceStats(
+    absensiList: Array<{ tanggal: string; status_absensi: string }>,
+    startDate: string,
+    endDate: string,
+) {
+    const attendedDates = new Set(
+        absensiList
+            .filter((a) => ["hadir", "izin", "sakit"].includes(a.status_absensi))
+            .map((a) => getLocalDateKey(new Date(a.tanggal))),
+    );
+    const requiredDays = countRequiredAttendanceDays(startDate, endDate);
+
+    attendanceStats.requiredDays = requiredDays;
+    attendanceStats.recordedDays = Math.min(attendedDates.size, requiredDays);
+    attendanceStats.missedDays = Math.max(
+        attendanceStats.requiredDays - attendanceStats.recordedDays,
+        0,
+    );
+}
+
+function countRequiredAttendanceDays(startDate: string, endDate: string) {
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+    const today = new Date();
+    const last = new Date(Math.min(end.getTime(), today.getTime()));
+    let count = 0;
+
+    for (const d = new Date(start); d <= last; d.setDate(d.getDate() + 1)) {
+        const day = d.getDay();
+        if (day >= 1 && day <= 5) count++;
+    }
+
+    return count;
+}
+
 // ========================
 // Load Dashboard Data
 // ========================
@@ -786,6 +943,9 @@ async function loadDashboardData() {
         }
 
         // --- Weekly attendance chart ---
+        if (pen.tanggal_mulai && pen.tanggal_selesai) {
+            computeAttendanceStats(absensiList, pen.tanggal_mulai, pen.tanggal_selesai);
+        }
         computeWeeklyAttendance(absensiList);
     } catch (err: any) {
         console.error("Error loading dashboard:", err);

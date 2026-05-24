@@ -100,6 +100,7 @@ const menuSections: MenuSection[] = [
     label: "Monitoring",
     items: [
       { to: "/guru/siswa-bimbingan", icon: "lucide:users", label: "Siswa Bimbingan" },
+      { to: "/guru/koreksi-absensi", icon: "lucide:clipboard-check", label: "Koreksi Absensi" },
       { to: "/guru/penempatan", icon: "lucide:building-2", label: "Penempatan" },
       { to: "/guru/kunjungan", icon: "lucide:map-pin", label: "Kunjungan" },
     ],

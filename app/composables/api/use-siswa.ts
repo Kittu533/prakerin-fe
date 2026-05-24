@@ -130,7 +130,7 @@ export interface SiswaAbsensi {
   tanggal: string;
   waktu_masuk?: string;
   waktu_keluar?: string;
-  status_absensi: "hadir" | "izin" | "sakit" | "alpha";
+  status_absensi: "hadir" | "izin" | "sakit" | "alpa" | "alpha";
   metode_absensi?: "manual" | "gps" | "qrcode";
   latitude_masuk?: number;
   longitude_masuk?: number;
@@ -141,11 +141,25 @@ export interface SiswaAbsensi {
   validasi_mentor?: boolean;
   validasi_guru?: boolean;
   created_at?: string;
+  koreksi?: SiswaAbsensiKoreksi[];
 }
 
 export interface SiswaAbsensiSelfieUrl {
   url: string;
   expiresAt: string;
+}
+
+export interface SiswaAbsensiKoreksi {
+  id_koreksi: string;
+  id_absensi: string;
+  requested_status: "izin" | "sakit";
+  alasan: string;
+  status_persetujuan: "menunggu" | "disetujui" | "ditolak" | "revisi";
+  catatan_reviewer?: string;
+  reviewed_by?: string;
+  tanggal_review?: string;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface SiswaLogbook {
@@ -462,7 +476,31 @@ export function useSiswaAbsensiApi() {
     );
   }
 
-  return { getAll, getById, create, update, uploadSelfie, resetDailyFlowDev, getSelfieSignedUrl };
+  async function requestCorrection(
+    idAbsensi: string,
+    payload: {
+      requested_status: "izin" | "sakit";
+      alasan: string;
+    },
+  ) {
+    return await safeFetch<SiswaAbsensiKoreksi>(
+      "PlacementService",
+      `/absensi/${idAbsensi}/koreksi`,
+      { method: "POST", data: payload },
+      true,
+    );
+  }
+
+  return {
+    getAll,
+    getById,
+    create,
+    update,
+    uploadSelfie,
+    resetDailyFlowDev,
+    getSelfieSignedUrl,
+    requestCorrection,
+  };
 }
 
 // =============================================
