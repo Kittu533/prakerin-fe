@@ -108,6 +108,7 @@ import {
   type SiswaPenempatan
 } from '~/composables/api/use-siswa'
 import { useDataStore } from '~/stores/data-store'
+import { useAuth } from '~/composables/auth/use-auth'
 
 definePageMeta({ layout: 'siswa' })
 
@@ -319,9 +320,10 @@ async function submitEdit() {
   }
 }
 
-function handleLogout() {
-  // Use dataStore to clear auth
-  dataStore.clearAuth()
+const { logout: authLogout } = useAuth()
+
+async function handleLogout() {
+  await authLogout();
   toast.add({ title: 'Berhasil logout', color: 'success' })
   router.push('/login')
 }

@@ -131,13 +131,13 @@ const instruksiPresets = computed(() => [
     },
     {
         key: "tindak_lanjut",
-        label: "✅ Tindak lanjut & laporkan hasil",
-        values: ["tindak_lanjuti", "laporkan_hasil"] as DisposisiInstruksi[],
+        label: "✅ Tindak lanjut & arsipkan",
+        values: ["ditindaklanjuti", "diarsipkan"] as DisposisiInstruksi[],
     },
     {
         key: "koordinasi",
         label: "🤝 Koordinasikan & tindaklanjuti",
-        values: ["koordinasikan", "tindak_lanjuti"] as DisposisiInstruksi[],
+        values: ["dikoordinasikan", "ditindaklanjuti"] as DisposisiInstruksi[],
     },
 ]);
 

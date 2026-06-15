@@ -113,7 +113,8 @@
                         <UButton
                             color="primary"
                             class="bg-blue-600 hover:bg-blue-700 justify-center font-bold py-3 shadow-sm"
-                            @click="fetchData"
+                            :loading="exporting"
+                            @click="exportFiltered"
                         >
                             <Icon name="lucide:printer" class="w-5 h-5 mr-2" />
                             CETAK DATA TERFILTER
@@ -121,7 +122,8 @@
                         <UButton
                             color="neutral"
                             class="bg-slate-800 hover:bg-slate-900 text-white justify-center font-bold py-3 shadow-sm"
-                            @click="fetchData"
+                            :loading="exporting"
+                            @click="exportAll"
                         >
                             <Icon name="lucide:download" class="w-5 h-5 mr-2" />
                             EKSPOR SEMUA DATA
@@ -750,6 +752,9 @@ const {
     toggleStaff,
     handleFileChange,
     openGeneratedPdf,
+    exporting,
+    exportFiltered,
+    exportAll,
 } = useSuratMasukPage();
 
 useHead({ title: "Surat Masuk | Tata Usaha" });

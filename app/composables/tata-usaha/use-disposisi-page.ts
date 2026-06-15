@@ -448,6 +448,8 @@ export function useDisposisiPage() {
       blurActiveElement();
       showCreateModal.value = false;
       await nextTick();
+      // Small delay to let modal close animation finish before SweetAlert opens
+      await new Promise((r) => setTimeout(r, 250));
       await showSuccess(
         "Disposisi tersimpan",
         isEditing.value
@@ -473,6 +475,10 @@ export function useDisposisiPage() {
       if (!confirmed.isConfirmed) return;
     }
 
+    // Tutup modal DULU sebelum operasi async + alert
+    showDetailModal.value = false;
+    await nextTick();
+
     const result = await updateStatus(disposisi.id, status, catatan);
     if (!result.success) {
       blurActiveElement();
@@ -484,7 +490,6 @@ export function useDisposisiPage() {
 
     blurActiveElement();
     await showSuccess("Status diperbarui", "Status disposisi berhasil diubah.");
-    showDetailModal.value = false;
     await fetchData();
   }
 
@@ -499,6 +504,10 @@ export function useDisposisiPage() {
       return;
     }
 
+    // Tutup modal DULU sebelum operasi async + alert
+    showDetailModal.value = false;
+    await nextTick();
+
     const deleteResult = await remove(disposisi.id);
     if (!deleteResult.success) {
       blurActiveElement();
@@ -510,7 +519,6 @@ export function useDisposisiPage() {
 
     blurActiveElement();
     await showSuccess("Disposisi dihapus", "Data disposisi berhasil dihapus.");
-    showDetailModal.value = false;
     await Promise.all([fetchData(), fetchFormOptions()]);
   }
 

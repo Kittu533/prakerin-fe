@@ -532,7 +532,7 @@ const statCards = computed(() => [
         hint: "Menunggu tindak lanjut",
         icon: "lucide:loader",
         iconClass: "bg-amber-50 text-amber-600",
-        filterStatus: "proses",
+        filterStatus: "sedang_diproses",
     },
     {
         key: "deadline",
@@ -541,7 +541,7 @@ const statCards = computed(() => [
         hint: "≤ 3 hari ke depan",
         icon: "lucide:alarm-clock",
         iconClass: "bg-rose-50 text-rose-600",
-        filterStatus: "proses",
+        filterStatus: "sedang_diproses",
     },
     {
         key: "selesai",

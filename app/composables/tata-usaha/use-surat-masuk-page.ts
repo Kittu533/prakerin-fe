@@ -332,6 +332,102 @@ export function useSuratMasukPage() {
     }
   }
 
+  // =====================
+  // Export functions
+  // =====================
+  const exporting = ref(false);
+
+  async function collectAllRows(useFilters: boolean): Promise<SuratMasuk[]> {
+    const limit = 200;
+    let page = 1;
+    let totalPages = 1;
+    const collected: SuratMasuk[] = [];
+
+    const params = useFilters
+      ? {
+          search: filters.value.search || undefined,
+          start_date: filters.value.start_date || undefined,
+          end_date: filters.value.end_date || undefined,
+        }
+      : {};
+
+    while (page <= totalPages) {
+      const result = await getAll({ page, limit, ...params });
+      if (!result.success || !result.data) break;
+
+      collected.push(...result.data.data);
+      const total = result.data.total || collected.length;
+      totalPages = Math.max(1, Math.ceil(total / limit));
+      page += 1;
+    }
+
+    return collected;
+  }
+
+  function mapRowsToExport(rows: SuratMasuk[]) {
+    return rows.map((item, index) => ({
+      NO: index + 1,
+      NOMOR_AGENDA: item.nomor_agenda || "-",
+      NOMOR_SURAT: item.nomor_surat || "-",
+      TANGGAL_SURAT: item.tanggal_surat || "-",
+      ASAL_SURAT: item.asal_surat || "-",
+      PERIHAL: item.perihal || "-",
+      KLASIFIKASI: item.klasifikasi_surat || "-",
+      SIFAT: item.sifat_surat || "-",
+      DITUJUKAN_KEPADA: item.ditujukan_kepada || "-",
+      STATUS: item.status || "-",
+      KETERANGAN: item.keterangan || "-",
+    }));
+  }
+
+  async function downloadExcel(rows: SuratMasuk[], prefix: string) {
+    const XLSX = await import("xlsx").then((m) => m.default || m);
+    const worksheet = XLSX.utils.json_to_sheet(mapRowsToExport(rows));
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Surat Masuk");
+
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`;
+    XLSX.writeFile(workbook, `${prefix}_${stamp}.xlsx`);
+  }
+
+  async function exportFiltered() {
+    exporting.value = true;
+    try {
+      const rows = await collectAllRows(true);
+      if (!rows.length) {
+        await showError("Tidak ada data", "Tidak ada data surat masuk sesuai filter untuk diekspor.");
+        return;
+      }
+      await downloadExcel(rows, "Surat_Masuk_Filter");
+      await showSuccess("Berhasil", `${rows.length} data surat masuk berhasil diunduh.`);
+    } catch (error: any) {
+      console.error("[SuratMasuk] Export filtered error:", error);
+      await showError("Gagal", error?.message || "Terjadi kesalahan saat mengunduh data.");
+    } finally {
+      exporting.value = false;
+    }
+  }
+
+  async function exportAll() {
+    exporting.value = true;
+    try {
+      const rows = await collectAllRows(false);
+      if (!rows.length) {
+        await showError("Tidak ada data", "Data surat masuk tidak tersedia untuk diekspor.");
+        return;
+      }
+      await downloadExcel(rows, "Surat_Masuk_Semua");
+      await showSuccess("Berhasil", `${rows.length} data surat masuk berhasil diunduh.`);
+    } catch (error: any) {
+      console.error("[SuratMasuk] Export all error:", error);
+      await showError("Gagal", error?.message || "Terjadi kesalahan saat mengunduh data.");
+    } finally {
+      exporting.value = false;
+    }
+  }
+
   onMounted(() => {
     fetchData();
     fetchManagementList();
@@ -340,6 +436,7 @@ export function useSuratMasukPage() {
   return {
     loading,
     saving,
+    exporting,
     showCreateModal,
     showDetailModal,
     selectedSurat,
@@ -365,5 +462,7 @@ export function useSuratMasukPage() {
     toggleStaff,
     handleFileChange,
     openGeneratedPdf,
+    exportFiltered,
+    exportAll,
   };
 }

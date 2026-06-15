@@ -374,11 +374,11 @@
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <UButton color="primary" class="bg-blue-600 hover:bg-blue-700 justify-center font-bold py-3 shadow-sm" @click="fetchData">
+                        <UButton color="primary" class="bg-blue-600 hover:bg-blue-700 justify-center font-bold py-3 shadow-sm" :loading="exportingKeluar" @click="exportFilteredKeluar">
                             <Icon name="lucide:printer" class="w-5 h-5 mr-2" />
                             CETAK DATA TERFILTER
                         </UButton>
-                        <UButton color="neutral" class="bg-slate-800 hover:bg-slate-900 text-white justify-center font-bold py-3 shadow-sm" @click="fetchData">
+                        <UButton color="neutral" class="bg-slate-800 hover:bg-slate-900 text-white justify-center font-bold py-3 shadow-sm" :loading="exportingKeluar" @click="exportAllKeluar">
                             <Icon name="lucide:download" class="w-5 h-5 mr-2" />
                             EKSPOR SEMUA DATA
                         </UButton>
@@ -1596,6 +1596,97 @@ async function handleUploadTemplate() {
         await showError("Gagal upload template", "Terjadi kesalahan saat mengunggah template.");
     } finally {
         uploadingTemplate.value = false;
+    }
+}
+
+// =====================
+// Export functions
+// =====================
+const exportingKeluar = ref(false);
+
+async function collectAllSuratKeluar(useFilters: boolean): Promise<SuratKeluar[]> {
+    const limit = 200;
+    let page = 1;
+    let totalPages = 1;
+    const collected: SuratKeluar[] = [];
+
+    while (page <= totalPages) {
+        const result = await getAll({
+            page,
+            limit,
+            ...(useFilters ? { search: filters.value.search || undefined } : {}),
+        });
+        if (!result.success || !result.data) break;
+
+        const rows = result.data.data || [];
+        collected.push(...rows);
+        const total = result.data.total || collected.length;
+        totalPages = Math.max(1, Math.ceil(total / limit));
+        page += 1;
+    }
+
+    return collected;
+}
+
+function mapSuratKeluarToExport(rows: SuratKeluar[]) {
+    return rows.map((item, index) => ({
+        NO: index + 1,
+        NOMOR_SURAT: item.nomor_surat || "-",
+        TANGGAL_SURAT: item.tanggal_surat || "-",
+        DITUJUKAN_KEPADA: item.ditujukan_kepada || "-",
+        PERIHAL: item.perihal || "-",
+        KLASIFIKASI: item.klasifikasi_surat || "-",
+        SIFAT: item.sifat_surat || "-",
+        JENIS_TEMPLATE: item.template_jenis || "-",
+        STATUS: item.status || "-",
+    }));
+}
+
+async function downloadSuratKeluarExcel(rows: SuratKeluar[], prefix: string) {
+    const XLSX = await import("xlsx").then((m) => m.default || m);
+    const worksheet = XLSX.utils.json_to_sheet(mapSuratKeluarToExport(rows));
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Surat Keluar");
+
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`;
+    XLSX.writeFile(workbook, `${prefix}_${stamp}.xlsx`);
+}
+
+async function exportFilteredKeluar() {
+    exportingKeluar.value = true;
+    try {
+        const rows = await collectAllSuratKeluar(true);
+        if (!rows.length) {
+            await showWarning("Tidak ada data", "Tidak ada data surat keluar sesuai filter.");
+            return;
+        }
+        await downloadSuratKeluarExcel(rows, "Surat_Keluar_Filter");
+        await showSuccess("Berhasil", `${rows.length} data surat keluar berhasil diunduh.`);
+    } catch (error: any) {
+        console.error("[SuratKeluar] Export filtered error:", error);
+        await showError("Gagal", error?.message || "Terjadi kesalahan saat mengunduh data.");
+    } finally {
+        exportingKeluar.value = false;
+    }
+}
+
+async function exportAllKeluar() {
+    exportingKeluar.value = true;
+    try {
+        const rows = await collectAllSuratKeluar(false);
+        if (!rows.length) {
+            await showWarning("Tidak ada data", "Data surat keluar tidak tersedia.");
+            return;
+        }
+        await downloadSuratKeluarExcel(rows, "Surat_Keluar_Semua");
+        await showSuccess("Berhasil", `${rows.length} data surat keluar berhasil diunduh.`);
+    } catch (error: any) {
+        console.error("[SuratKeluar] Export all error:", error);
+        await showError("Gagal", error?.message || "Terjadi kesalahan saat mengunduh data.");
+    } finally {
+        exportingKeluar.value = false;
     }
 }
 

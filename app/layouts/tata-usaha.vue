@@ -160,14 +160,6 @@
 
                         <!-- Right -->
                         <div class="flex items-center gap-2">
-                            <!-- Notifications -->
-                            <button
-                                class="relative flex items-center justify-center w-10 h-10 rounded-lg hover:bg-slate-100 transition-colors">
-                                <Icon name="lucide:bell" class="w-5 h-5 text-slate-600" />
-                                <span v-if="hasNotification"
-                                    class="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full" />
-                            </button>
-
                             <!-- User (Desktop) -->
                             <div
                                 class="hidden sm:flex items-center gap-2 p-1.5 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer">
@@ -220,11 +212,12 @@
 
 <script setup lang="ts">
 import { useSweetAlert } from '~/composables/use-sweet-alert';
+import { useAuth } from '~/composables/auth/use-auth';
 
 const route = useRoute();
 const { showConfirmation, showSuccess } = useSweetAlert();
+const { logout: authLogout } = useAuth();
 
-const hasNotification = ref(true);
 const expandedMenus = ref<string[]>([]);
 
 const pageTitle = computed(() => {
@@ -374,15 +367,18 @@ async function handleLogout() {
     );
 
     if (result.isConfirmed) {
+        // Panggil backend untuk revoke refresh token + clear cookie
+        await authLogout();
+
         await showSuccess(
             'Logout Berhasil',
             'Anda telah berhasil keluar dari sistem.',
-            { timer: 2000 }
+            { timer: 1500 }
         );
         
         setTimeout(() => {
             navigateTo("/login");
-        }, 2000);
+        }, 1500);
     }
 }
 </script>
