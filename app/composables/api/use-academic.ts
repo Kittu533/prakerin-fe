@@ -10,6 +10,7 @@
  * - /api/tahun-ajaran
  */
 import { apiFetch } from "~/composables/api-fetch";
+import { parseSpreadsheetFile } from "~/utils/spreadsheet-import";
 
 // =============================================
 // ERROR HANDLING HELPER
@@ -317,12 +318,10 @@ export function useSiswaApi() {
 
       reader.onload = async (e) => {
         try {
-          const XLSX = await import("xlsx").then((m) => m.default || m);
-
-          const data = e.target?.result;
-          const workbook = XLSX.read(data, { type: "array" });
-          const sheet = workbook.Sheets[workbook.SheetNames[0]];
-          const rows = XLSX.utils.sheet_to_json(sheet);
+          const rows = await parseSpreadsheetFile(
+            file,
+            e.target?.result as ArrayBuffer,
+          );
 
           // Transform rows to expected format using flexible mapping
           const formattedData = rows
@@ -595,13 +594,10 @@ export function useGuruApi() {
 
       reader.onload = async (e) => {
         try {
-          // Dynamic import of xlsx
-          const XLSX = await import("xlsx").then((m) => m.default || m);
-
-          const data = e.target?.result;
-          const workbook = XLSX.read(data, { type: "array" });
-          const sheet = workbook.Sheets[workbook.SheetNames[0]];
-          const rows = XLSX.utils.sheet_to_json(sheet);
+          const rows = await parseSpreadsheetFile(
+            file,
+            e.target?.result as ArrayBuffer,
+          );
 
           // Transform rows to expected format
           const formattedData = rows

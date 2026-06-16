@@ -177,7 +177,7 @@
 </template>
 
 <script setup lang="ts">
-import * as XLSX from 'xlsx';
+import { parseSpreadsheetFile } from '~/utils/spreadsheet-import';
 
 interface ImportResult {
     success: number;
@@ -285,27 +285,12 @@ async function handleUpload() {
 }
 
 async function parseExcelFile(file: File): Promise<any[]> {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-
-        reader.onload = (e) => {
-            try {
-                const data = e.target?.result;
-                const workbook = XLSX.read(data, { type: 'array' });
-                const sheet = workbook.Sheets[workbook.SheetNames[0]];
-                const rows = XLSX.utils.sheet_to_json(sheet);
-                resolve(rows);
-            } catch (err) {
-                reject(new Error('Gagal membaca file. Pastikan format file benar.'));
-            }
-        };
-
-        reader.onerror = () => {
-            reject(new Error('Gagal membaca file'));
-        };
-
-        reader.readAsArrayBuffer(file);
-    });
+    try {
+        return await parseSpreadsheetFile(file);
+    } catch (error) {
+        if (error instanceof Error) throw error;
+        throw new Error('Gagal membaca file. Pastikan format file benar.');
+    }
 }
 
 function downloadTemplate() {

@@ -2,6 +2,10 @@
 <html lang="id">
   <head>
     <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'sha256-wv4O32uJA6yEAGaKE+TLwyQykdtQaqdSAvDvWPbIcsg='; style-src 'unsafe-inline'; connect-src 'self' http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'; object-src 'none'"
+    />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
     <title>API Status Monitor</title>
@@ -407,7 +411,8 @@
       }
 
       function levelBadge(level) {
-        return level || 'info';
+        const normalized = String(level || 'info').toLowerCase();
+        return ['info', 'warn', 'error'].includes(normalized) ? normalized : 'info';
       }
 
       function setOverall(status) {
@@ -454,23 +459,44 @@
         return data;
       }
 
+      function appendFooterNote(message) {
+        const note = document.createElement('div');
+        note.className = 'footer-note';
+        note.textContent = message;
+        els.logList.appendChild(note);
+      }
+
+      function appendTextNode(parent, tagName, className, text) {
+        const element = document.createElement(tagName);
+        if (className) element.className = className;
+        element.textContent = text;
+        parent.appendChild(element);
+        return element;
+      }
+
       function renderLogs(logs) {
+        els.logList.replaceChildren();
+
         if (!Array.isArray(logs) || logs.length === 0) {
-          els.logList.innerHTML = '<div class="footer-note">Belum ada log yang tersimpan.</div>';
+          appendFooterNote('Belum ada log yang tersimpan.');
           return;
         }
 
-        els.logList.innerHTML = logs.map((log) => `
-          <article class="log-item">
-            <div class="code">${new Date(log.timestamp).toLocaleTimeString('id-ID')}</div>
-            <div class="pill ${levelBadge(log.level)}">${log.level}</div>
-            <div>
-              <div class="code">${log.method} ${log.path}</div>
-              <div class="footer-note">${log.message || ''}</div>
-            </div>
-            <div class="right code">${log.statusCode} · ${log.durationMs}ms</div>
-          </article>
-        `).join('');
+        logs.forEach((log) => {
+          const item = document.createElement('article');
+          item.className = 'log-item';
+
+          appendTextNode(item, 'div', 'code', new Date(log.timestamp).toLocaleTimeString('id-ID'));
+          appendTextNode(item, 'div', `pill ${levelBadge(log.level)}`, log.level || 'info');
+
+          const detail = document.createElement('div');
+          appendTextNode(detail, 'div', 'code', `${log.method || '-'} ${log.path || '-'}`);
+          appendTextNode(detail, 'div', 'footer-note', log.message || '');
+          item.appendChild(detail);
+
+          appendTextNode(item, 'div', 'right code', `${log.statusCode ?? '-'} · ${log.durationMs ?? '-'}ms`);
+          els.logList.appendChild(item);
+        });
       }
 
       function updateSnapshot(data) {
@@ -516,7 +542,8 @@
             error: error?.message || 'Unknown error',
             data: error?.data || null,
           }, null, 2);
-          els.logList.innerHTML = `<div class="footer-note">Gagal mengambil data: ${error?.message || 'Unknown error'}</div>`;
+          els.logList.replaceChildren();
+          appendFooterNote(`Gagal mengambil data: ${error?.message || 'Unknown error'}`);
         }
       }
 
