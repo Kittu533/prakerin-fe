@@ -137,6 +137,7 @@ const pageTitle = computed(() => {
         "/admin/monitoring": "Monitoring PKL",
         "/admin/master/companies": "Master Perusahaan",
         "/admin/users": "Kelola Akun",
+        "/admin/settings": "Pengaturan Sistem",
         "/admin/reporting/placement": "Master Penempatan",
         "/admin/reporting/attendance": "Rekap Absensi",
         "/admin/reporting/company": "Ketersediaan Kuota",
@@ -174,6 +175,7 @@ const menuItems: MenuItem[] = [
     { to: "/admin/monitoring", icon: "lucide:activity", label: "Monitoring" },
     { to: "/admin/archive", icon: "lucide:archive", label: "Arsip" },
     { to: "/admin/users", icon: "lucide:users", label: "Kelola Akun" },
+    { to: "/admin/settings", icon: "lucide:settings-2", label: "Pengaturan" },
     {
         icon: "lucide:briefcase",
         label: "SIAP PKL",

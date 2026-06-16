@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, computed, h, watch } from "vue";
+import { ref, onBeforeUnmount, onMounted, computed, h, watch } from "vue";
 import {
     usePeriodePKLApi,
     type PeriodePKL,
@@ -9,6 +9,7 @@ import {
     type TahunAjaran,
 } from "~/composables/api/use-academic";
 import { formatDate } from "~/utils/format-date";
+import { normalizeTablePaginationMeta } from "~/utils/table-pagination";
 import { createColumnHelper, type ColumnDef } from "@tanstack/vue-table";
 
 definePageMeta({ layout: "admin" });
@@ -23,13 +24,16 @@ const tahunAjaranApi = useTahunAjaranApi();
 const loading = ref(true);
 const tahunAjaranLoading = ref(true);
 const activeSubMenu = ref<"periode" | "tahun-ajaran">("periode");
-const search = ref("");
+const tableSearch = ref("");
 const tahunAjaranSearch = ref("");
 const filterStatus = ref("Semua");
 const data = ref<PeriodePKL[]>([]);
+const summaryData = ref<PeriodePKL[]>([]);
 const tahunAjaranData = ref<TahunAjaran[]>([]);
 const processing = ref<string | null>(null);
 const tahunAjaranProcessing = ref(false);
+const pagination = ref({ page: 1, limit: 10, total: 0, totalPages: 1 });
+let tableSearchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 // Modal states
 const showCreateModal = ref(false);
@@ -218,12 +222,10 @@ const columns: ColumnDef<PeriodePKL, any>[] = [
             const index = table
                 .getSortedRowModel()
                 .rows.findIndex((r) => r.id === row.id);
-            const pageSize = table.getState().pagination.pageSize;
-            const pageIndex = table.getState().pagination.pageIndex;
             return h(
                 "span",
                 { class: "text-sm text-slate-500" },
-                pageIndex * pageSize + index + 1,
+                (pagination.value.page - 1) * pagination.value.limit + index + 1,
             );
         },
     },
@@ -574,31 +576,6 @@ const tahunAjaranColumns: ColumnDef<TahunAjaran, any>[] = [
     },
 ];
 
-// Filtered data
-const filteredData = computed(() => {
-    let result = data.value.filter((d) => {
-        const matchSearch =
-            !search.value ||
-            d.nama_periode.toLowerCase().includes(search.value.toLowerCase()) ||
-            d.tahun_ajaran?.nama_tahun_ajaran
-                .toLowerCase()
-                .includes(search.value.toLowerCase());
-        const matchStatus =
-            filterStatus.value === "Semua" ||
-            d.status === statusApiValue[filterStatus.value];
-        return matchSearch && matchStatus;
-    });
-
-    // Sort by created_at desc
-    result.sort((a, b) => {
-        const dateA = new Date(a.created_at).getTime();
-        const dateB = new Date(b.created_at).getTime();
-        return dateB - dateA;
-    });
-
-    return result;
-});
-
 const filteredTahunAjaranData = computed(() => {
     const keyword = tahunAjaranSearch.value.toLowerCase();
     return tahunAjaranData.value.filter((item) => {
@@ -636,6 +613,7 @@ const changeStatus = async (id: string, newStatus: string, nama: string) => {
             color: "success",
         });
         await fetchData();
+        await fetchSummaryData();
     } catch (error: any) {
         toast.add({
             title: "Gagal mengubah status periode",
@@ -660,6 +638,7 @@ const archiveItem = async (item: PeriodePKL) => {
         await api.archive(item.id_periode_pkl);
         toast.add({ title: "Periode berhasil diarsipkan", color: "success" });
         await fetchData();
+        await fetchSummaryData();
     } catch (error: any) {
         toast.add({
             title: "Gagal mengarsipkan periode",
@@ -679,6 +658,7 @@ const restoreItem = async (item: PeriodePKL) => {
         await api.restore(item.id_periode_pkl);
         toast.add({ title: "Periode berhasil dipulihkan", color: "success" });
         await fetchData();
+        await fetchSummaryData();
     } catch (error: any) {
         toast.add({
             title: "Gagal memulihkan periode",
@@ -725,6 +705,7 @@ const deleteItem = async (item: PeriodePKL) => {
         await api.remove(item.id_periode_pkl);
         toast.add({ title: "Periode berhasil dihapus", color: "success" });
         await fetchData();
+        await fetchSummaryData();
     } catch (error: any) {
         toast.add({
             title: "Gagal menghapus periode",
@@ -887,12 +868,29 @@ const deleteTahunAjaran = async (item: TahunAjaran) => {
 };
 
 // Fetch data
-const fetchData = async () => {
+const fetchData = async (override?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+}) => {
     loading.value = true;
     try {
-        const response = await api.getAll({ limit: 100 });
+        const response = await api.getAll({
+            page: override?.page ?? pagination.value.page,
+            limit: override?.limit ?? pagination.value.limit,
+            search: (override?.search ?? tableSearch.value)?.trim() || undefined,
+            status:
+                filterStatus.value === "Semua"
+                    ? undefined
+                    : statusApiValue[filterStatus.value],
+        });
         if (response.success) {
             data.value = response.data || [];
+            const meta = normalizeTablePaginationMeta(response.meta || response);
+            pagination.value.page = meta.page;
+            pagination.value.limit = meta.limit;
+            pagination.value.total = meta.total || response.data?.length || 0;
+            pagination.value.totalPages = meta.totalPages;
         }
     } catch (error: any) {
         console.error("Failed to fetch periode PKL:", error);
@@ -903,6 +901,17 @@ const fetchData = async () => {
         });
     } finally {
         loading.value = false;
+    }
+};
+
+const fetchSummaryData = async () => {
+    try {
+        const response = await api.getAll({ limit: 100 });
+        if (response.success) {
+            summaryData.value = response.data || [];
+        }
+    } catch (error) {
+        console.error("Failed to fetch periode PKL summary:", error);
     }
 };
 
@@ -949,11 +958,42 @@ const closeModal = () => {
 const handleSaved = () => {
     closeModal();
     fetchData();
+    fetchSummaryData();
 };
+
+watch([filterStatus], () => {
+    pagination.value.page = 1;
+    fetchData({
+        page: pagination.value.page,
+        limit: pagination.value.limit,
+        search: tableSearch.value,
+    });
+});
+
+const handleTablePageChange = (page: number) => {
+    fetchData({ page, limit: pagination.value.limit, search: tableSearch.value });
+};
+
+const handleTableLimitChange = (limit: number) => {
+    fetchData({ page: 1, limit, search: tableSearch.value });
+};
+
+watch(tableSearch, (search) => {
+    if (tableSearchDebounceTimer) clearTimeout(tableSearchDebounceTimer);
+    tableSearchDebounceTimer = setTimeout(() => {
+        pagination.value.page = 1;
+        fetchData({ page: 1, limit: pagination.value.limit, search });
+    }, 300);
+});
 
 onMounted(() => {
     fetchData();
+    fetchSummaryData();
     fetchTahunAjaranData();
+});
+
+onBeforeUnmount(() => {
+    if (tableSearchDebounceTimer) clearTimeout(tableSearchDebounceTimer);
 });
 
 watch(
@@ -1083,7 +1123,8 @@ useHead({ title: "Periode PKL | Admin" });
                     <div>
                         <p class="text-2xl font-bold text-slate-900">
                             {{
-                                data.filter((d) => d.status === "aktif").length
+                                summaryData.filter((d) => d.status === "aktif")
+                                    .length
                             }}
                         </p>
                         <p class="text-xs text-slate-500">Periode Aktif</p>
@@ -1103,7 +1144,8 @@ useHead({ title: "Periode PKL | Admin" });
                     <div>
                         <p class="text-2xl font-bold text-slate-900">
                             {{
-                                data.filter((d) => d.status === "draft").length
+                                summaryData.filter((d) => d.status === "draft")
+                                    .length
                             }}
                         </p>
                         <p class="text-xs text-slate-500">Draft</p>
@@ -1123,7 +1165,7 @@ useHead({ title: "Periode PKL | Admin" });
                     <div>
                         <p class="text-2xl font-bold text-slate-900">
                             {{
-                                data.filter((d) => d.status === "selesai")
+                                summaryData.filter((d) => d.status === "selesai")
                                     .length
                             }}
                         </p>
@@ -1144,7 +1186,8 @@ useHead({ title: "Periode PKL | Admin" });
                     <div>
                         <p class="text-2xl font-bold text-slate-900">
                             {{
-                                data.filter((d) => d.status === "arsip").length
+                                summaryData.filter((d) => d.status === "arsip")
+                                    .length
                             }}
                         </p>
                         <p class="text-xs text-slate-500">Arsip</p>
@@ -1156,18 +1199,25 @@ useHead({ title: "Periode PKL | Admin" });
         <!-- Table -->
         <CommonAppDataTable
             v-if="activeSubMenu === 'periode'"
-            :data="filteredData"
+            mode="server"
+            :data="data"
             :columns="columns"
             :loading="loading"
+            :page="pagination.page"
+            :limit="pagination.limit"
+            :total="pagination.total"
+            :search="tableSearch"
             :searchable="false"
             with-time
             empty-title="Tidak ada periode PKL"
             empty-description="Belum ada periode PKL yang dibuat"
             empty-icon="lucide:calendar-clock"
+            @update:page="handleTablePageChange"
+            @update:limit="handleTableLimitChange"
         >
             <template #toolbar-left>
                 <UInput
-                    v-model="search"
+                    v-model="tableSearch"
                     placeholder="Cari periode..."
                     class="flex-1 max-w-xs"
                 >

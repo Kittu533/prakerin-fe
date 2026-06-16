@@ -9,6 +9,7 @@ import {
   type DisposisiUpdate,
 } from "~/composables/api/use-disposisi";
 import { useGuruApi } from "~/composables/api/use-guru";
+import { useServerTableControls } from "~/composables/use-server-table-controls";
 import { useSuratMasuk } from "~/composables/api/use-surat-masuk";
 import { useSweetAlert } from "~/composables/use-sweet-alert";
 
@@ -86,12 +87,25 @@ export function useDisposisiPage() {
   const managementList = ref<Array<{ id: string; name: string; role: string }>>([]);
 
   const disposisiList = ref<Disposisi[]>([]);
-  const pagination = ref({ page: 1, limit: 10, total: 0 });
   const filters = ref<DisposisiFilters>({
     search: "",
     status: "",
     prioritas: "",
   });
+  const tableControls = useServerTableControls({
+    initialPage: 1,
+    initialLimit: 10,
+    initialSearch: "",
+    onChange: async ({ page, limit, search }) => {
+      await fetchData({ page, limit, search });
+    },
+  });
+  const pagination = computed(() => ({
+    page: tableControls.page.value,
+    limit: tableControls.limit.value,
+    total: tableControls.total.value,
+    totalPages: tableControls.totalPages.value,
+  }));
   const form = ref<DisposisiForm>(createDefaultForm());
   const formError = ref("");
   const formMeta = ref<DisposisiFormMeta>(createDefaultMeta());
@@ -255,13 +269,16 @@ export function useDisposisiPage() {
   }
 
   function resetFilters() {
-    filters.value = {
+    tableControls.setSearch("");
+    filters.value.search = "";
+    filters.value.status = "";
+    filters.value.prioritas = "";
+    tableControls.resetPage();
+    fetchData({
+      page: tableControls.page.value,
+      limit: tableControls.limit.value,
       search: "",
-      status: "",
-      prioritas: "",
-    };
-    pagination.value.page = 1;
-    fetchData();
+    });
   }
 
   async function fetchFormOptions() {
@@ -316,13 +333,18 @@ export function useDisposisiPage() {
     }));
   }
 
-  async function fetchData() {
+  async function fetchData(override?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+  }) {
     loading.value = true;
     try {
       const result = await getAll({
-        page: pagination.value.page,
-        limit: pagination.value.limit,
-        search: filters.value.search || undefined,
+        page: override?.page ?? tableControls.page.value,
+        limit: override?.limit ?? tableControls.limit.value,
+        search:
+          (override?.search ?? tableControls.debouncedSearch.value)?.trim() || undefined,
         status: filters.value.status || undefined,
         prioritas: filters.value.prioritas || undefined,
       });
@@ -336,17 +358,22 @@ export function useDisposisiPage() {
       }
 
       disposisiList.value = result.data.data;
-      pagination.value.page = result.data.page;
-      pagination.value.limit = result.data.limit;
-      pagination.value.total = result.data.total;
+      tableControls.page.value = result.data.page;
+      tableControls.limit.value = result.data.limit as any;
+      tableControls.setTotal(result.data.total);
+      filters.value.search = tableControls.search.value;
     } finally {
       loading.value = false;
     }
   }
 
   function applyFilters() {
-    pagination.value.page = 1;
-    fetchData();
+    tableControls.resetPage();
+    fetchData({
+      page: tableControls.page.value,
+      limit: tableControls.limit.value,
+      search: tableControls.debouncedSearch.value,
+    });
   }
 
   function viewDetail(disposisi: Disposisi) {
@@ -523,20 +550,23 @@ export function useDisposisiPage() {
   }
 
   function changePage(page: number) {
-    pagination.value.page = page;
-    fetchData();
+    tableControls.changePage(page);
   }
 
-  watch(
-    () => pagination.value.limit,
-    () => {
-      pagination.value.page = 1;
-      fetchData();
-    },
-  );
+  function changeLimit(limit: number) {
+    tableControls.changeLimit(limit);
+  }
 
   onMounted(async () => {
-    await Promise.all([fetchData(), fetchFormOptions(), fetchManagementList()]);
+    await Promise.all([
+      fetchData({
+        page: tableControls.page.value,
+        limit: tableControls.limit.value,
+        search: tableControls.debouncedSearch.value,
+      }),
+      fetchFormOptions(),
+      fetchManagementList(),
+    ]);
   });
 
   return {
@@ -549,6 +579,8 @@ export function useDisposisiPage() {
     managementList,
     disposisiList,
     pagination,
+    pageSizeOptions: tableControls.pageSizeOptions,
+    tableSearch: tableControls.search,
     filters,
     form,
     formError,
@@ -573,5 +605,6 @@ export function useDisposisiPage() {
     setStatus,
     confirmDelete,
     changePage,
+    changeLimit,
   };
 }

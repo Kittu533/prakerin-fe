@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, computed, watch, h } from "vue";
+import { ref, onBeforeUnmount, onMounted, computed, watch, h } from "vue";
 import {
     usePenempatanApi,
     type Penempatan,
@@ -14,6 +14,7 @@ import {
 } from "~/utils/string-helpers";
 import { formatDate } from "~/utils/format-date";
 import { getStatusColor, getStatusLabel } from "~/utils/status-helpers";
+import { normalizeTablePaginationMeta } from "~/utils/table-pagination";
 import { createColumnHelper, type ColumnDef } from "@tanstack/vue-table";
 
 definePageMeta({ layout: "admin" });
@@ -29,7 +30,7 @@ const tahunAjaranApi = useTahunAjaranApi();
 
 // State
 const loading = ref(true);
-const search = ref("");
+const tableSearch = ref("");
 const filterStatus = ref("Semua");
 const filterPeriode = ref<string | null>(null);
 
@@ -37,6 +38,8 @@ const data = ref<Penempatan[]>([]);
 const selectedPenempatanIds = ref<string[]>([]);
 const quickCompletingId = ref<string | null>(null);
 const bulkCompleting = ref(false);
+const pagination = ref({ page: 1, limit: 10, total: 0, totalPages: 1 });
+let tableSearchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 // Smart Draft State
 const isSmartDraftModalOpen = ref(false);
@@ -133,14 +136,12 @@ const columns: ColumnDef<Penempatan, any>[] = [
             const index = table
                 .getSortedRowModel()
                 .rows.findIndex((r) => r.id === row.id);
-            const pageSize = table.getState().pagination.pageSize;
-            const pageIndex = table.getState().pagination.pageIndex;
             return h(
                 "span",
                 {
                     class: "text-sm text-slate-500 w-6 text-center inline-block",
                 },
-                pageIndex * pageSize + index + 1,
+                (pagination.value.page - 1) * pagination.value.limit + index + 1,
             );
         },
     },
@@ -366,33 +367,11 @@ const operationalStatuses: Penempatan["status_penempatan"][] = [
     "selesai",
 ];
 
-// Filtered data (sorted ASC by created_at or id)
+// Visible data for the current server-side page
 const filteredData = computed(() => {
-    let result = data.value.filter((d) => {
-        const isOperational = operationalStatuses.includes(d.status_penempatan);
-        if (!isOperational) return false;
-
-        const siswaName = getSiswaName(d.siswa_id).toLowerCase();
-        const perusahaanName = getPerusahaanName(d.perusahaan_id).toLowerCase();
-        const matchSearch =
-            !search.value ||
-            siswaName.includes(search.value.toLowerCase()) ||
-            perusahaanName.includes(search.value.toLowerCase());
-        const matchStatus =
-            filterStatus.value === "Semua" ||
-            d.status_penempatan === statusApiValue[filterStatus.value];
-
-        // Filter by periode
-        const matchPeriode =
-            !filterPeriode.value || d.id_periode_pkl === filterPeriode.value;
-
-        return matchSearch && matchStatus && matchPeriode;
-    });
-
-    // Sort ASC by id_penempatan
-    result.sort((a, b) => a.id_penempatan - b.id_penempatan);
-
-    return result;
+    return data.value.filter((d) =>
+        operationalStatuses.includes(d.status_penempatan),
+    );
 });
 
 const activeFilteredData = computed(() =>
@@ -539,6 +518,7 @@ const completePlacementBatch = async (
         }
 
         await fetchData();
+        await fetchStats();
     } catch (error: any) {
         toast.add({
             title: "Gagal memproses penyelesaian",
@@ -569,6 +549,7 @@ const completeSinglePlacement = async (item: Penempatan) => {
             color: "success",
         });
         await fetchData();
+        await fetchStats();
     } catch (error: any) {
         toast.add({
             title: "Gagal menyelesaikan PKL",
@@ -618,6 +599,7 @@ const handleDelete = async () => {
                 icon: "i-heroicons-check-circle"
             });
             await fetchData();
+            await fetchStats();
         } else {
             toast.add({
                 title: "Gagal Menghapus!",
@@ -640,20 +622,63 @@ const handleDelete = async () => {
     }
 };
 
+const fetchStats = async () => {
+    try {
+        const [activeResponse, completedResponse] = await Promise.all([
+            penempatanApi.getAll({
+                page: 1,
+                limit: 10,
+                status_penempatan: "aktif",
+            }),
+            penempatanApi.getAll({
+                page: 1,
+                limit: 10,
+                status_penempatan: "selesai",
+            }),
+        ]);
+
+        const activeMeta = normalizeTablePaginationMeta(
+            activeResponse.pagination || (activeResponse as any).meta || activeResponse,
+        );
+        const completedMeta = normalizeTablePaginationMeta(
+            completedResponse.pagination || (completedResponse as any).meta || completedResponse,
+        );
+
+        stats.aktif = activeMeta.total || 0;
+        stats.selesai = completedMeta.total || 0;
+    } catch (error) {
+        console.error("Failed to fetch placement stats:", error);
+    }
+};
+
 // Fetch data
-const fetchData = async () => {
+const fetchData = async (override?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+}) => {
     loading.value = true;
     try {
-        const response = await penempatanApi.getAll({ limit: 1000 });
+        const response = await penempatanApi.getAll({
+            page: override?.page ?? pagination.value.page,
+            limit: override?.limit ?? pagination.value.limit,
+            search: (override?.search ?? tableSearch.value)?.trim() || undefined,
+            status_penempatan:
+                filterStatus.value === "Semua"
+                    ? undefined
+                    : statusApiValue[filterStatus.value],
+            id_periode_pkl: filterPeriode.value || undefined,
+        });
         if (response.success) {
             data.value = response.data || [];
+            const meta = normalizeTablePaginationMeta(
+                response.pagination || (response as any).meta || response,
+            );
+            pagination.value.page = meta.page;
+            pagination.value.limit = meta.limit;
+            pagination.value.total = meta.total || response.data?.length || 0;
+            pagination.value.totalPages = meta.totalPages;
             syncSelectionWithVisibleActiveRows();
-            stats.aktif = data.value.filter(
-                (d) => d.status_penempatan === "aktif",
-            ).length;
-            stats.selesai = data.value.filter(
-                (d) => d.status_penempatan === "selesai",
-            ).length;
         }
     } catch (error) {
         console.error("Failed to fetch penempatan:", error);
@@ -708,6 +733,14 @@ const fetchOptions = async () => {
     } catch (error) {
         console.error("Failed to fetch options:", error);
     }
+};
+
+const handleTablePageChange = (page: number) => {
+    fetchData({ page, limit: pagination.value.limit, search: tableSearch.value });
+};
+
+const handleTableLimitChange = (limit: number) => {
+    fetchData({ page: 1, limit, search: tableSearch.value });
 };
 
 // Export to CSV
@@ -814,13 +847,33 @@ const exportToCSV = () => {
     }
 };
 
-watch([search, filterStatus, filterPeriode], () => {
-    syncSelectionWithVisibleActiveRows();
+watch([filterStatus, filterPeriode], () => {
+    pagination.value.page = 1;
+    selectedPenempatanIds.value = [];
+    fetchData({
+        page: 1,
+        limit: pagination.value.limit,
+        search: tableSearch.value,
+    });
+});
+
+watch(tableSearch, (search) => {
+    if (tableSearchDebounceTimer) clearTimeout(tableSearchDebounceTimer);
+    tableSearchDebounceTimer = setTimeout(() => {
+        pagination.value.page = 1;
+        selectedPenempatanIds.value = [];
+        fetchData({ page: 1, limit: pagination.value.limit, search });
+    }, 300);
 });
 
 onMounted(async () => {
     await fetchOptions();
     await fetchData();
+    await fetchStats();
+});
+
+onBeforeUnmount(() => {
+    if (tableSearchDebounceTimer) clearTimeout(tableSearchDebounceTimer);
 });
 
 useHead({ title: "Penempatan PKL | Admin" });
@@ -867,12 +920,14 @@ useHead({ title: "Penempatan PKL | Admin" });
         </div>
 
         <!-- Table -->
-        <CommonAppDataTable :data="filteredData" :columns="columns" :loading="loading" title="Daftar Penempatan"
-            description="Kelola penempatan siswa di industri" :searchable="false" with-time
+        <CommonAppDataTable mode="server" :data="filteredData" :columns="columns" :loading="loading"
+            :page="pagination.page" :limit="pagination.limit" :total="pagination.total" :search="tableSearch"
+            title="Daftar Penempatan" description="Kelola penempatan siswa di industri" :searchable="false" with-time
             empty-title="Tidak ada data penempatan" empty-description="Belum ada penempatan siswa di industri"
-            empty-icon="lucide:building-2">
+            empty-icon="lucide:building-2" @update:page="handleTablePageChange"
+            @update:limit="handleTableLimitChange">
             <template #toolbar-left>
-                <UInput v-model="search" placeholder="Cari siswa atau perusahaan..." class="flex-1">
+                <UInput v-model="tableSearch" placeholder="Cari siswa atau perusahaan..." class="flex-1">
                     <template #leading>
                         <Icon name="lucide:search" class="w-4 h-4 text-slate-400" />
                     </template>

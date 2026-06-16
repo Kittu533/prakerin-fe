@@ -9,6 +9,7 @@ export interface PlacementReportParams {
   status_penempatan?: "aktif" | "selesai" | "dibatalkan";
   page?: number;
   limit?: number;
+  search?: string;
 }
 
 export interface PklStatisticsParams {
@@ -22,6 +23,7 @@ export interface AttendanceReportParams {
   id_perusahaan?: string;
   page?: number;
   limit?: number;
+  search?: string;
 }
 
 export interface LogbookReportParams {
@@ -31,6 +33,7 @@ export interface LogbookReportParams {
   status_persetujuan?: "menunggu" | "disetujui" | "ditolak";
   page?: number;
   limit?: number;
+  search?: string;
 }
 
 export interface AssessmentReportParams {
@@ -39,6 +42,7 @@ export interface AssessmentReportParams {
   id_perusahaan?: string;
   page?: number;
   limit?: number;
+  search?: string;
 }
 
 export interface MonitoringReportParams {
@@ -48,6 +52,7 @@ export interface MonitoringReportParams {
   id_perusahaan?: string;
   page?: number;
   limit?: number;
+  search?: string;
 }
 
 export interface ApplicationReportParams {
@@ -56,6 +61,7 @@ export interface ApplicationReportParams {
   id_perusahaan?: string;
   page?: number;
   limit?: number;
+  search?: string;
 }
 
 export interface CompanyReportParams {
@@ -63,12 +69,14 @@ export interface CompanyReportParams {
   bidang_usaha?: string;
   page?: number;
   limit?: number;
+  search?: string;
 }
 
 export interface TeacherReportParams {
   tahun_ajaran_id?: string;
   page?: number;
   limit?: number;
+  search?: string;
 }
 
 export interface UnplacedStudentsReportParams {
@@ -77,6 +85,7 @@ export interface UnplacedStudentsReportParams {
   id_kelas?: string;
   page?: number;
   limit?: number;
+  search?: string;
 }
 
 export interface ExportParams {

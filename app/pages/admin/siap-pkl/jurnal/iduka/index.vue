@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { usePerusahaanApi, type Perusahaan } from "~/composables/api/use-partner";
 import { useSiswaApi, useTahunAjaranApi, type Siswa } from "~/composables/api/use-academic";
 import { useGuruApi, type GuruProfile } from "~/composables/api/use-guru";
@@ -8,6 +8,9 @@ import {
   type SuratKeluar,
   type SuratKeluarStatus,
 } from "~/composables/api/use-surat-keluar";
+import { useServerTableControls } from "~/composables/use-server-table-controls";
+import TablePagination from "~/components/common/TablePagination.vue";
+import { normalizeTablePaginationMeta } from "~/utils/table-pagination";
 import { buildStoredFileUrl, normalizeStoredFileRef } from "~/utils/stored-file";
 
 definePageMeta({
@@ -37,11 +40,18 @@ const perusahaanList = ref<Perusahaan[]>([]);
 const siswaList = ref<Siswa[]>([]);
 const penandatanganList = ref<GuruProfile[]>([]);
 const suratRows = ref<SuratKeluar[]>([]);
+const archiveRows = ref<SuratKeluar[]>([]);
 const tahunAjaranAktif = ref("-");
 
 const selectedStudentIds = ref<string[]>([]);
-const suratSearch = ref("");
 const activeStatusFilter = ref<"semua" | SuratKeluarStatus>("semua");
+
+const tableControls = useServerTableControls({
+  initialLimit: 10,
+  async onChange({ page, limit, search }) {
+    await loadArchiveLetters({ page, limit, search });
+  },
+});
 
 const form = ref({
   perusahaanId: "",
@@ -136,28 +146,7 @@ const availableStudents = computed(() => {
   });
 });
 
-const filteredSuratRows = computed(() => {
-  const keyword = suratSearch.value.trim().toLowerCase();
-
-  return suratRows.value.filter((item) => {
-    const matchStatus =
-      activeStatusFilter.value === "semua" || item.status === activeStatusFilter.value;
-
-    const siswaText = extractStudentsFromSurat(item)
-      .map((siswa) => [siswa.nama, siswa.nis, siswa.kelas].filter(Boolean).join(" "))
-      .join(" ")
-      .toLowerCase();
-
-    const matchKeyword =
-      !keyword ||
-      String(item.nomor_surat || "").toLowerCase().includes(keyword) ||
-      String(item.ditujukan_kepada || "").toLowerCase().includes(keyword) ||
-      String(item.perihal || "").toLowerCase().includes(keyword) ||
-      siswaText.includes(keyword);
-
-    return matchStatus && matchKeyword;
-  });
-});
+const filteredSuratRows = computed(() => archiveRows.value);
 
 const letterStats = computed(() => {
   const stats = {
@@ -292,32 +281,55 @@ function resetForm() {
   selectedStudentIds.value = [];
 }
 
-async function loadLetters(showErrorToast = false) {
+async function loadArchiveLetters(params?: {
+  page?: number;
+  limit?: number;
+  search?: string;
+}) {
   loadingLetters.value = true;
 
   try {
     const response = await suratKeluarApi.getAll({
-      page: 1,
-      limit: 1000,
+      page: params?.page ?? tableControls.page.value,
+      limit: params?.limit ?? tableControls.limit.value,
+      search: (params?.search ?? tableControls.search.value) || undefined,
       klasifikasi_surat: "permohonan",
+      status: activeStatusFilter.value === "semua" ? undefined : activeStatusFilter.value,
     });
 
     if (!response.success || !response.data) {
       throw new Error(response.message || "Gagal memuat surat permohonan");
     }
 
-    suratRows.value = (response.data.data || []).filter((item) => isSuratPermohonan(item));
+    archiveRows.value = (response.data.data || []).filter((item) => isSuratPermohonan(item));
+
+    const meta = normalizeTablePaginationMeta(response.data);
+    tableControls.page.value = meta.page;
+    tableControls.limit.value = meta.limit as typeof tableControls.limit.value;
+    tableControls.setTotal(meta.total);
   } catch (error: any) {
-    if (showErrorToast) {
-      toast.add({
-        title: "Gagal memuat data surat",
-        description: error?.message || "Terjadi kesalahan saat memuat surat permohonan",
-        color: "error",
-      });
-    }
+    toast.add({
+      title: "Gagal memuat data surat",
+      description: error?.message || "Terjadi kesalahan saat memuat surat permohonan",
+      color: "error",
+    });
   } finally {
     loadingLetters.value = false;
   }
+}
+
+async function loadAllLetters() {
+  const response = await suratKeluarApi.getAll({
+    page: 1,
+    limit: 1000,
+    klasifikasi_surat: "permohonan",
+  });
+
+  if (!response.success || !response.data) {
+    throw new Error(response.message || "Gagal memuat surat permohonan");
+  }
+
+  suratRows.value = (response.data.data || []).filter((item) => isSuratPermohonan(item));
 }
 
 async function loadInitialData() {
@@ -388,6 +400,15 @@ async function loadInitialData() {
     loadingData.value = false;
   }
 }
+
+watch(activeStatusFilter, async () => {
+  tableControls.resetPage();
+  await loadArchiveLetters({
+    page: tableControls.page.value,
+    limit: tableControls.limit.value,
+    search: tableControls.search.value,
+  });
+});
 
 async function submitSuratPermohonan() {
   if (!selectedCompany.value) {
@@ -464,7 +485,14 @@ async function submitSuratPermohonan() {
     });
 
     resetForm();
-    await loadLetters();
+    await Promise.all([
+      loadAllLetters(),
+      loadArchiveLetters({
+        page: tableControls.page.value,
+        limit: tableControls.limit.value,
+        search: tableControls.search.value,
+      }),
+    ]);
   } catch (error: any) {
     toast.add({
       title: "Gagal membuat surat permohonan",
@@ -502,7 +530,14 @@ async function updateLetterStatus(surat: SuratKeluar, nextStatus: SuratKeluarSta
     color: "success",
   });
 
-  await loadLetters();
+  await Promise.all([
+    loadAllLetters(),
+    loadArchiveLetters({
+      page: tableControls.page.value,
+      limit: tableControls.limit.value,
+      search: tableControls.search.value,
+    }),
+  ]);
 }
 
 async function deleteLetter(surat: SuratKeluar) {
@@ -527,11 +562,23 @@ async function deleteLetter(surat: SuratKeluar) {
     color: "success",
   });
 
-  await loadLetters();
+  await Promise.all([
+    loadAllLetters(),
+    loadArchiveLetters({
+      page: tableControls.page.value,
+      limit: tableControls.limit.value,
+      search: tableControls.search.value,
+    }),
+  ]);
 }
 
-onMounted(() => {
-  loadInitialData();
+onMounted(async () => {
+  await loadInitialData();
+  await loadArchiveLetters({
+    page: tableControls.page.value,
+    limit: tableControls.limit.value,
+    search: tableControls.search.value,
+  });
 });
 
 useHead({
@@ -584,7 +631,7 @@ useHead({
         </div>
       </div>
 
-      <div class="grid gap-6 xl:grid-cols-[1.2fr_1fr]">
+      <div class="grid gap-6">
         <div class="overflow-hidden rounded-3xl border border-slate-100 bg-white shadow-sm">
           <div class="border-b border-slate-100 bg-slate-50 px-6 py-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
@@ -838,37 +885,6 @@ useHead({
             </template>
           </div>
         </div>
-
-        <div class="space-y-6">
-          <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
-            <div class="rounded-3xl border border-slate-100 bg-white p-5 shadow-sm">
-              <div class="text-[10px] font-black uppercase tracking-[0.25em] text-slate-500">Total Surat</div>
-              <div class="mt-3 text-4xl font-black text-slate-900">{{ letterStats.total }}</div>
-            </div>
-            <div class="rounded-3xl border border-slate-100 bg-white p-5 shadow-sm">
-              <div class="text-[10px] font-black uppercase tracking-[0.25em] text-slate-500">Total Siswa Terlampir</div>
-              <div class="mt-3 text-4xl font-black text-slate-900">{{ letterStats.totalSiswa }}</div>
-            </div>
-          </div>
-
-          <div class="rounded-3xl border border-slate-100 bg-white p-5 shadow-sm">
-            <div class="text-[10px] font-black uppercase tracking-[0.25em] text-slate-500">Ringkasan Status</div>
-            <div class="mt-4 grid grid-cols-3 gap-3 text-center">
-              <div class="rounded-2xl border border-amber-200 bg-amber-50 p-4">
-                <div class="text-[10px] font-black uppercase tracking-[0.2em] text-amber-500">Draft</div>
-                <div class="mt-2 text-3xl font-black text-amber-700">{{ letterStats.draft }}</div>
-              </div>
-              <div class="rounded-2xl border border-blue-200 bg-blue-50 p-4">
-                <div class="text-[10px] font-black uppercase tracking-[0.2em] text-blue-500">Dikirim</div>
-                <div class="mt-2 text-3xl font-black text-blue-700">{{ letterStats.dikirim }}</div>
-              </div>
-              <div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
-                <div class="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-500">Diterima</div>
-                <div class="mt-2 text-3xl font-black text-emerald-700">{{ letterStats.diterima }}</div>
-              </div>
-            </div>
-          </div>
-        </div>
       </div>
 
       <div class="overflow-hidden rounded-3xl border border-slate-100 bg-white shadow-sm">
@@ -902,7 +918,7 @@ useHead({
 
               <div class="flex items-center gap-3">
                 <input
-                  v-model="suratSearch"
+                  v-model="tableControls.search"
                   type="text"
                   placeholder="Cari nomor, tujuan, atau siswa..."
                   class="w-full min-w-[260px] rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-700 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
@@ -910,7 +926,13 @@ useHead({
                 <button
                   class="rounded-2xl border border-slate-200 px-4 py-3 text-xs font-black uppercase tracking-[0.2em] text-slate-600 transition hover:bg-slate-100"
                   :disabled="loadingLetters"
-                  @click="loadLetters(true)"
+                  @click="
+                    loadArchiveLetters({
+                      page: tableControls.page,
+                      limit: tableControls.limit,
+                      search: tableControls.search,
+                    })
+                  "
                 >
                   Refresh
                 </button>
@@ -1046,6 +1068,14 @@ useHead({
             </tbody>
           </table>
         </div>
+        <TablePagination
+          :page="tableControls.page.value"
+          :limit="tableControls.limit.value"
+          :total="tableControls.total.value"
+          :total-pages="tableControls.totalPages.value"
+          @update:page="tableControls.changePage"
+          @update:limit="tableControls.changeLimit"
+        />
       </div>
     </div>
   </div>

@@ -46,7 +46,7 @@
             <p class="mt-1 text-sm text-slate-500">Cari berdasarkan nama siswa, NIS, perusahaan, atau alasan.</p>
           </div>
           <UInput
-            v-model="search"
+            v-model="controls.search.value"
             icon="lucide:search"
             placeholder="Cari koreksi..."
             class="w-full lg:w-80"
@@ -58,7 +58,7 @@
         <USkeleton v-for="item in 4" :key="item" class="h-24 rounded-2xl" />
       </div>
 
-      <div v-else-if="filteredCorrections.length === 0" class="p-10 text-center">
+      <div v-else-if="pendingCorrections.length === 0" class="p-10 text-center">
         <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
           <Icon name="lucide:clipboard-check" class="h-7 w-7" />
         </div>
@@ -68,7 +68,7 @@
 
       <div v-else class="divide-y divide-slate-100">
         <article
-          v-for="item in filteredCorrections"
+          v-for="item in pendingCorrections"
           :key="item.koreksi.id_koreksi"
           class="grid gap-4 p-5 lg:grid-cols-[1.2fr_1fr_auto]"
         >
@@ -122,12 +122,24 @@
           </div>
         </article>
       </div>
+
+      <div class="border-t border-slate-100 p-5">
+        <CommonTablePagination
+          v-if="controls.total.value > 0"
+          :page="controls.page.value"
+          :limit="controls.limit.value"
+          :total="controls.total.value"
+          @update:page="controls.changePage"
+          @update:limit="controls.changeLimit"
+        />
+      </div>
     </section>
   </div>
 </template>
 
 <script setup lang="ts">
 import { useGuruApi } from "~/composables/api/use-guru";
+import { useServerTableControls } from "~/composables/use-server-table-controls";
 
 type CorrectionItem = {
   idPenempatan: string;
@@ -148,7 +160,11 @@ const toast = useToast();
 
 const loading = ref(false);
 const actionLoading = ref("");
-const search = ref("");
+
+const controls = useServerTableControls({
+  onChange: () => loadCorrections(),
+});
+
 const absensiList = ref<any[]>([]);
 
 const pendingCorrections = computed<CorrectionItem[]>(() => {
@@ -169,31 +185,16 @@ const pendingCorrections = computed<CorrectionItem[]>(() => {
     .filter((item): item is CorrectionItem => Boolean(item));
 });
 
-const filteredCorrections = computed(() => {
-  const keyword = search.value.trim().toLowerCase();
-  if (!keyword) return pendingCorrections.value;
-
-  return pendingCorrections.value.filter((item) => {
-    return [
-      item.siswaNama,
-      item.siswaNis,
-      item.perusahaanNama,
-      item.koreksi.alasan,
-      item.koreksi.requested_status,
-    ]
-      .join(" ")
-      .toLowerCase()
-      .includes(keyword);
-  });
-});
-
 async function loadCorrections() {
   loading.value = true;
   try {
     const response = await guruApi.getAbsensiCorrections({
-      limit: 200,
+      page: controls.page.value,
+      limit: controls.limit.value,
+      search: controls.debouncedSearch.value,
     });
     absensiList.value = response.data || [];
+    controls.setTotal(response.pagination?.total || 0);
   } catch (error: any) {
     toast.add({
       title: "Gagal memuat koreksi",

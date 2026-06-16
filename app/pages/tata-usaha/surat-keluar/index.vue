@@ -358,7 +358,7 @@
                         
                         <UFormField label="Kata Kunci">
                             <UInput 
-                                v-model="filters.search" 
+                                v-model="tableSearch" 
                                 placeholder="No Surat, Tujuan, Perihal..." 
                                 class="w-full"
                                 icon="lucide:search"
@@ -397,11 +397,11 @@
                 <div class="flex items-center gap-3">
                     <span class="text-xs font-medium text-slate-500">Tampilkan:</span>
                     <USelect
-                        v-model="pagination.limit"
-                        :items="[10, 25, 50, 100]"
+                        :model-value="pagination.limit"
+                        :items="pageSizeOptions"
                         size="xs"
                         class="w-20"
-                        @update:modelValue="fetchData"
+                        @update:modelValue="changeLimit"
                     />
                 </div>
             </div>
@@ -547,49 +547,15 @@
 
             <!-- Pagination -->
             <div class="flex flex-col sm:flex-row items-center justify-between p-5 border-t border-slate-100 bg-slate-50/30 gap-4">
-                <p class="text-sm text-slate-500 font-medium">
-                    Menampilkan <span class="text-slate-900 font-bold">{{ ((pagination.page - 1) * pagination.limit) + 1 }}</span> 
-                    sampai <span class="text-slate-900 font-bold">{{ Math.min(pagination.page * pagination.limit, pagination.total) }}</span> 
-                    dari <span class="text-slate-900 font-bold">{{ pagination.total }}</span> data
-                </p>
-                
-                <div class="flex items-center gap-2">
-                    <UButton 
-                        variant="outline" 
-                        color="neutral" 
-                        size="sm" 
-                        :disabled="pagination.page === 1" 
-                        @click="changePage(pagination.page - 1)"
-                    >
-                        <Icon name="lucide:chevron-left" class="w-4 h-4 mr-1" />
-                        Sebelumnya
-                    </UButton>
-                    
-                    <div class="flex items-center gap-1 mx-2">
-                        <UButton 
-                            v-for="p in Math.ceil(pagination.total / pagination.limit)" 
-                            :key="p"
-                            size="sm"
-                            :variant="pagination.page === p ? 'solid' : 'ghost'"
-                            :color="pagination.page === p ? 'primary' : 'neutral'"
-                            class="w-9 h-9 justify-center rounded-lg font-bold"
-                            @click="changePage(p)"
-                        >
-                            {{ p }}
-                        </UButton>
-                    </div>
-
-                    <UButton 
-                        variant="outline" 
-                        color="neutral" 
-                        size="sm" 
-                        :disabled="pagination.page * pagination.limit >= pagination.total" 
-                        @click="changePage(pagination.page + 1)"
-                    >
-                        Berikutnya
-                        <Icon name="lucide:chevron-right" class="w-4 h-4 ml-1" />
-                    </UButton>
-                </div>
+                <TablePagination
+                    :page="pagination.page"
+                    :limit="pagination.limit"
+                    :total="pagination.total"
+                    :total-pages="pagination.totalPages"
+                    :page-size-options="pageSizeOptions"
+                    @update:page="changePage"
+                    @update:limit="changeLimit"
+                />
             </div>
         </div>
 
@@ -818,10 +784,12 @@
 </template>
 
 <script setup lang="ts">
+import TablePagination from "~/components/common/TablePagination.vue";
 import { useSuratKeluar, type SuratKeluar, type SuratKeluarTemplateJenis } from "~/composables/api/use-surat-keluar";
 import { useGuruApi } from "~/composables/api/use-guru";
 import { useSiswaApi, type Siswa } from "~/composables/api/use-academic";
 import { usePerusahaanApi, type Perusahaan } from "~/composables/api/use-partner";
+import { useServerTableControls } from "~/composables/use-server-table-controls";
 import { useSweetAlert } from "~/composables/use-sweet-alert";
 import { buildStoredFileUrl, normalizeStoredFileRef, resolveStoredFileUrl } from "~/utils/stored-file";
 
@@ -863,13 +831,27 @@ const templateForm = ref({
 });
 
 const suratKeluar = ref<SuratKeluar[]>([]);
-const pagination = ref({ page: 1, limit: 10, total: 0 });
-
 const filters = ref({
     search: "",
     start_date: "",
     end_date: "",
 });
+const tableControls = useServerTableControls({
+    initialPage: 1,
+    initialLimit: 10,
+    initialSearch: "",
+    onChange: async ({ page, limit, search }) => {
+        await fetchData({ page, limit, search });
+    },
+});
+const pagination = computed(() => ({
+    page: tableControls.page.value,
+    limit: tableControls.limit.value,
+    total: tableControls.total.value,
+    totalPages: tableControls.totalPages.value,
+}));
+const pageSizeOptions = tableControls.pageSizeOptions;
+const tableSearch = tableControls.search;
 
 const guruPenandatanganOptions = ref<{ label: string; value: string }[]>([]);
 const siswaList = ref<Siswa[]>([]);
@@ -1250,28 +1232,39 @@ function resetForm() {
 }
 
 function resetFilters() {
-    filters.value = {
+    tableControls.setSearch("");
+    filters.value.search = "";
+    filters.value.start_date = "";
+    filters.value.end_date = "";
+    tableControls.resetPage();
+    fetchData({
+        page: tableControls.page.value,
+        limit: tableControls.limit.value,
         search: "",
-        start_date: "",
-        end_date: "",
-    };
-    fetchData();
+    });
 }
 
-async function fetchData() {
+async function fetchData(override?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+}) {
     loading.value = true;
     try {
         const result = await getAll({
-            page: pagination.value.page,
-            limit: pagination.value.limit,
-            search: filters.value.search || undefined,
+            page: override?.page ?? tableControls.page.value,
+            limit: override?.limit ?? tableControls.limit.value,
+            search: (override?.search ?? tableControls.debouncedSearch.value)?.trim() || undefined,
             start_date: filters.value.start_date || undefined,
             end_date: filters.value.end_date || undefined,
         });
 
         if (result.success && result.data) {
             suratKeluar.value = result.data.data || [];
-            pagination.value.total = result.data.total || 0;
+            tableControls.page.value = result.data.page || tableControls.page.value;
+            tableControls.limit.value = result.data.limit as any || tableControls.limit.value;
+            tableControls.setTotal(result.data.total || 0);
+            filters.value.search = tableControls.search.value;
         }
     } catch (err) {
         console.error("[SuratKeluar] Error fetching:", err);
@@ -1555,8 +1548,11 @@ async function confirmDelete(surat: SuratKeluar) {
 }
 
 function changePage(page: number) {
-    pagination.value.page = page;
-    fetchData();
+    tableControls.changePage(page);
+}
+
+function changeLimit(limit: number) {
+    tableControls.changeLimit(limit);
 }
 
 function handleFileChange(event: any) {
@@ -1692,11 +1688,27 @@ async function exportAllKeluar() {
 
 onMounted(() => {
     loadTemplateOptions();
-    fetchData();
+    fetchData({
+        page: tableControls.page.value,
+        limit: tableControls.limit.value,
+        search: tableControls.debouncedSearch.value,
+    });
     fetchGuruPenandatangan();
     fetchSiswaOptions();
     fetchPerusahaanOptions();
 });
+
+watch(
+    [() => filters.value.start_date, () => filters.value.end_date],
+    () => {
+        tableControls.resetPage();
+        fetchData({
+            page: tableControls.page.value,
+            limit: tableControls.limit.value,
+            search: tableControls.debouncedSearch.value,
+        });
+    },
+);
 
 useHead({ title: "Surat Keluar | Tata Usaha" });
 </script>

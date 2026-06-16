@@ -370,9 +370,14 @@
         </div>
 
         <!-- AppDataTable -->
-        <AppDataTable
+        <CommonAppDataTable
+            mode="server"
             :data="absensi"
             :columns="columns"
+            :page="tableControls.page.value"
+            :limit="tableControls.limit.value"
+            :total="tableControls.total.value"
+            :search="tableControls.search.value"
             title="Riwayat Absensi"
             description="Daftar kehadiran PKL kamu"
             :loading="loading"
@@ -381,6 +386,9 @@
             empty-title="Belum ada absensi"
             empty-description="Mulai catat kehadiran PKL kamu"
             empty-icon="lucide:calendar-check"
+            @update:page="tableControls.changePage"
+            @update:limit="tableControls.changeLimit"
+            @update:search="tableControls.setSearch"
         />
     </div>
 </template>
@@ -398,7 +406,6 @@ import {
     LTooltip,
 } from "@vue-leaflet/vue-leaflet";
 import "leaflet/dist/leaflet.css";
-import AppDataTable from "~/components/common/AppDataTable.vue";
 import {
     useSiswaAbsensiApi,
     type SiswaAbsensi,
@@ -407,6 +414,8 @@ import {
     useSiswaPenempatanApi,
     type SiswaPenempatan,
 } from "~/composables/api/use-siswa";
+import { useSystemSettingsApi } from "~/composables/api/use-system-settings";
+import { useServerTableControls } from "~/composables/use-server-table-controls";
 import { APP_TIME_ZONE } from "~/utils/date-only";
 import { formatTime } from "~/utils/format-date";
 
@@ -418,6 +427,12 @@ const columnHelper = createColumnHelper<any>();
 // API composables
 const absensiApi = useSiswaAbsensiApi();
 const penempatanApi = useSiswaPenempatanApi();
+const systemSettingsApi = useSystemSettingsApi();
+
+// Table Controls
+const tableControls = useServerTableControls({
+    onChange: () => loadData(),
+});
 
 // State
 const loading = ref(true);
@@ -432,7 +447,7 @@ const penempatan = ref<SiswaPenempatan | null>(null);
 // Office location - Default safely
 const DEFAULT_COORDS: [number, number] = [-6.2088, 106.8456];
 const officeCoords = ref<[number, number] | null>(DEFAULT_COORDS);
-const validRadius = 500;
+const validRadius = ref<number | null>(null);
 
 // Geolocation
 const { coords, resume, pause, error: geoError } = useGeolocation({ 
@@ -526,10 +541,21 @@ const requestLocation = () => {
     resume();
 };
 
+async function loadGeofenceSettings() {
+    try {
+        const response = await systemSettingsApi.getGeofenceSettings();
+        if (response.success && response.data?.geofence_radius_meters) {
+            validRadius.value = response.data.geofence_radius_meters;
+        }
+    } catch (error) {
+        console.error("[GeofenceSettings] Gagal memuat radius geofence:", error);
+    }
+}
+
 // Calculate distance percentage for progress bar (0% at office, 100% at radius edge)
 const distanceProgress = computed(() => {
-    if (!userCoords.value) return 0;
-    const p = (distance.value / validRadius) * 100;
+    if (!userCoords.value || !validRadius.value) return 0;
+    const p = (distance.value / validRadius.value) * 100;
     return Math.min(100, Math.max(0, 100 - p));
 });
 
@@ -548,7 +574,7 @@ const distance = computed(() => {
     return R * c;
 });
 
-const isInRange = computed(() => distance.value <= validRadius);
+const isInRange = computed(() => validRadius.value !== null && distance.value <= validRadius.value);
 
 // Current date
 
@@ -707,8 +733,17 @@ async function loadData() {
         }
 
         // Get absensi history
-        const absensiRes = await absensiApi.getAll({ limit: 50 });
+        const absensiRes = await absensiApi.getAll({
+            page: tableControls.page.value,
+            limit: tableControls.limit.value,
+            search: tableControls.debouncedSearch.value,
+        });
+
         if (absensiRes?.success && absensiRes?.data) {
+            // Set total for pagination
+            const total = (absensiRes as any).pagination?.total ?? absensiRes.data.length;
+            tableControls.setTotal(total);
+
             const today = getLocalDateKey();
             
             absensi.value = absensiRes.data.map((item: SiswaAbsensi) => {
@@ -783,6 +818,7 @@ onMounted(() => {
         month: "long",
         year: "numeric",
     });
+    loadGeofenceSettings();
     loadData();
     requestLocation();
 });

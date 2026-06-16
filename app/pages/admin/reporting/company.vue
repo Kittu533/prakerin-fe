@@ -167,145 +167,30 @@
             </Transition>
         </div>
 
-        <!-- Table Card -->
-        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-4 flex-wrap">
-                <div>
-                    <h2 class="font-semibold text-slate-900">Daftar Perusahaan DUDI</h2>
-                    <p class="text-xs text-slate-400 mt-0.5">{{ reportData.length }} perusahaan ditemukan</p>
-                </div>
-                <div class="flex items-center gap-2">
-                    <div class="relative">
-                        <input v-model="searchQuery" placeholder="Cari perusahaan..."
-                            class="pl-9 pr-3 py-1.5 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-sky-500 bg-slate-50 focus:bg-white w-52 transition-all" />
-                        <Icon name="lucide:search"
-                            class="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                    </div>
-                    <UButton color="neutral" variant="ghost" size="xs" @click="fetchData" :loading="loading"
-                        title="Refresh">
-                        <Icon name="lucide:refresh-cw" class="w-4 h-4" />
-                    </UButton>
-                </div>
-            </div>
-
-            <!-- Loading state -->
-            <div v-if="loading" class="flex items-center justify-center py-16">
-                <div class="flex flex-col items-center gap-3">
-                    <div class="w-10 h-10 border-4 border-sky-200 border-t-sky-600 rounded-full animate-spin"></div>
-                    <p class="text-sm text-slate-500">Memuat data laporan...</p>
-                </div>
-            </div>
-
-            <!-- Table -->
-            <div v-else class="overflow-x-auto">
-                <table class="w-full text-sm">
-                    <thead>
-                        <tr class="bg-slate-50 border-b border-slate-100">
-                            <th
-                                class="text-left px-5 py-3 font-semibold text-slate-500 text-xs uppercase tracking-wide">
-                                #</th>
-                            <th
-                                class="text-left px-5 py-3 font-semibold text-slate-500 text-xs uppercase tracking-wide">
-                                Perusahaan</th>
-                            <th
-                                class="text-left px-5 py-3 font-semibold text-slate-500 text-xs uppercase tracking-wide">
-                                Bidang Usaha</th>
-                            <th
-                                class="text-center px-5 py-3 font-semibold text-slate-500 text-xs uppercase tracking-wide">
-                                Kapasitas</th>
-                            <th
-                                class="text-center px-5 py-3 font-semibold text-slate-500 text-xs uppercase tracking-wide">
-                                Terisi</th>
-                            <th
-                                class="text-left px-5 py-3 font-semibold text-slate-500 text-xs uppercase tracking-wide">
-                                Ketersediaan Slot</th>
-                            <th
-                                class="text-center px-5 py-3 font-semibold text-slate-500 text-xs uppercase tracking-wide">
-                                Status</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-50">
-                        <tr v-for="(row, i) in filteredData" :key="i"
-                            class="hover:bg-sky-50/40 transition-colors group">
-                            <td class="px-5 py-4 text-slate-400 font-medium text-xs">{{ i + 1 }}</td>
-                            <td class="px-5 py-4">
-                                <div class="flex items-center gap-3">
-                                    <div
-                                        class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center text-white font-bold text-sm flex-shrink-0 shadow-sm">
-                                        {{ (row.nama_perusahaan || '?').charAt(0).toUpperCase() }}
-                                    </div>
-                                    <div>
-                                        <p class="font-semibold text-slate-800">{{ row.nama_perusahaan }}</p>
-                                        <p v-if="row.alamat" class="text-xs text-slate-400 truncate max-w-[180px]">{{
-                                            row.alamat }}</p>
-                                    </div>
-                                </div>
-                            </td>
-                            <td class="px-5 py-4">
-                                <span
-                                    class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 bg-slate-100 px-2.5 py-1 rounded-full">
-                                    <Icon name="lucide:briefcase" class="w-3 h-3" />
-                                    {{ row.bidang_usaha || '-' }}
-                                </span>
-                            </td>
-                            <td class="px-5 py-4 text-center">
-                                <span class="font-bold text-slate-800">{{ row.kapasitas_siswa || 0 }}</span>
-                                <span class="text-slate-400 text-xs"> siswa</span>
-                            </td>
-                            <td class="px-5 py-4 text-center">
-                                <span class="font-bold"
-                                    :class="(row.active_placements || 0) >= (row.kapasitas_siswa || 0) ? 'text-red-600' : 'text-slate-800'">
-                                    {{ row.active_placements || 0 }}
-                                </span>
-                            </td>
-                            <td class="px-5 py-4">
-                                <SlotCapacityBar :kapasitas="row.kapasitas_siswa || 0"
-                                    :terisi="row.active_placements || 0"
-                                    :sisa="row.sisa_slot ?? ((row.kapasitas_siswa || 0) - (row.active_placements || 0))" />
-                            </td>
-                            <td class="px-5 py-4 text-center">
-                                <template
-                                    v-if="(row.sisa_slot ?? ((row.kapasitas_siswa || 0) - (row.active_placements || 0))) <= 0">
-                                    <span
-                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-700">
-                                        <span class="w-1.5 h-1.5 rounded-full bg-red-500"></span>Penuh
-                                    </span>
-                                </template>
-                                <template
-                                    v-else-if="(row.sisa_slot ?? ((row.kapasitas_siswa || 0) - (row.active_placements || 0))) <= 2">
-                                    <span
-                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-700">
-                                        <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Hampir Penuh
-                                    </span>
-                                </template>
-                                <template v-else>
-                                    <span
-                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">
-                                        <span
-                                            class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>Tersedia
-                                    </span>
-                                </template>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-
-                <div v-if="filteredData.length === 0"
-                    class="flex flex-col items-center justify-center py-16 gap-3 text-slate-400">
-                    <Icon name="lucide:building-off" class="w-12 h-12 opacity-30" />
-                    <p class="font-medium">Tidak ada data yang ditemukan</p>
-                    <p class="text-xs">Coba ubah filter atau reset pencarian</p>
-                </div>
-            </div>
-
-            <!-- Table Footer -->
-            <div v-if="!loading && filteredData.length > 0"
-                class="px-5 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                <span>Menampilkan <strong class="text-slate-700">{{ filteredData.length }}</strong> dari <strong
-                        class="text-slate-700">{{ reportData.length }}</strong> perusahaan</span>
-                <span>Diperbarui: {{ lastUpdated }}</span>
-            </div>
-        </div>
+        <!-- CommonAppDataTable -->
+        <CommonAppDataTable
+            :data="reportData"
+            :columns="columns"
+            title="Daftar Perusahaan DUDI"
+            description="Daftar DUDI, kuota maksimal, dan sisa slot kosong per perusahaan"
+            :loading="loading"
+            mode="server"
+            :page="controls.page.value"
+            :limit="controls.limit.value"
+            :total="controls.total.value"
+            :searchable="true"
+            @update:page="controls.changePage"
+            @update:limit="controls.changeLimit"
+            @update:search="controls.setSearch"
+        >
+            <template #toolbar-right>
+                <UButton color="white" variant="solid" size="xs" class="font-semibold shadow"
+                    @click="showExportModal = true">
+                    <Icon name="lucide:download" class="w-3.5 h-3.5 mr-1" />
+                    Export
+                </UButton>
+            </template>
+        </CommonAppDataTable>
 
         <!-- Export Modal -->
         <UModal v-model:open="showExportModal">
@@ -398,7 +283,10 @@
 </template>
 
 <script setup lang="ts">
+import { h, ref, reactive, computed, onMounted, defineComponent, watch } from "vue";
+import { createColumnHelper, type ColumnDef } from "@tanstack/vue-table";
 import { useReportingApi } from "~/composables/api/use-reporting-api";
+import { useServerTableControls } from "~/composables/use-server-table-controls";
 
 definePageMeta({ layout: "admin" });
 
@@ -436,11 +324,16 @@ const SlotCapacityBar = defineComponent({
 });
 
 const api = useReportingApi();
+const columnHelper = createColumnHelper<any>();
+
+const controls = useServerTableControls({
+    onChange: () => fetchData(),
+});
+
 const loading = ref(false);
 const exporting = ref(false);
 const showExportModal = ref(false);
 const isFilterOpen = ref(false);
-const searchQuery = ref("");
 const reportData = ref<any[]>([]);
 const statistics = ref<any>(null);
 const lastUpdated = ref("—");
@@ -454,80 +347,122 @@ const previewFilename = ref("");
 const filterDraft = ref({
     bidang_usaha: "",
     status_kerjasama: "",
-    sisa_slot: "",
-});
-
-const filters = ref({
-    tahun_ajaran_id: null as string | null,
-    id_periode_pkl: null as string | null,
-    id_jurusan: null as string | null,
-    id_perusahaan: null as string | null,
-    status: null as string | null,
-    tanggal_mulai: null as string | null,
-    tanggal_selesai: null as string | null,
 });
 
 const activeFilterCount = computed(() =>
     Object.values(filterDraft.value).filter((v) => v !== "" && v !== null).length
 );
 
-const filteredData = computed(() => {
-    let data = reportData.value;
-    const q = searchQuery.value.toLowerCase().trim();
-    if (q) {
-        data = data.filter(
-            (r) =>
-                r.nama_perusahaan?.toLowerCase().includes(q) ||
-                r.bidang_usaha?.toLowerCase().includes(q)
-        );
-    }
-    if (filterDraft.value.bidang_usaha) {
-        data = data.filter((r) =>
-            r.bidang_usaha?.toLowerCase().includes(filterDraft.value.bidang_usaha.toLowerCase())
-        );
-    }
-    if (filterDraft.value.sisa_slot === "available") {
-        data = data.filter(
-            (r) => (r.sisa_slot ?? (r.kapasitas_siswa - r.active_placements)) > 0
-        );
-    } else if (filterDraft.value.sisa_slot === "full") {
-        data = data.filter(
-            (r) => (r.sisa_slot ?? (r.kapasitas_siswa - r.active_placements)) <= 0
-        );
-    }
-    return data;
-});
+const columns: ColumnDef<any, any>[] = [
+    columnHelper.accessor("nama_perusahaan", {
+        header: "Perusahaan",
+        cell: (info) => {
+            const row = info.row.original;
+            return h("div", { class: "flex items-center gap-3" }, [
+                h("div", { class: "w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center text-white font-bold text-sm flex-shrink-0 shadow-sm" }, 
+                    (info.getValue() || "?").charAt(0).toUpperCase()
+                ),
+                h("div", [
+                    h("p", { class: "font-semibold text-slate-800" }, info.getValue()),
+                    row.alamat ? h("p", { class: "text-xs text-slate-400 truncate max-w-[180px]" }, row.alamat) : null
+                ])
+            ]);
+        }
+    }),
+    columnHelper.accessor("bidang_usaha", {
+        header: "Bidang Usaha",
+        cell: (info) => h("span", { class: "inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 bg-slate-100 px-2.5 py-1 rounded-full" }, info.getValue() || "-")
+    }),
+    columnHelper.accessor("kapasitas_siswa", {
+        header: "Kapasitas",
+        cell: (info) => h("div", { class: "text-center" }, [
+            h("span", { class: "font-bold text-slate-800" }, info.getValue() || 0),
+            h("span", { class: "text-slate-400 text-xs ml-1" }, "siswa")
+        ])
+    }),
+    columnHelper.accessor("active_placements", {
+        header: "Terisi",
+        cell: (info) => {
+            const row = info.row.original;
+            const isFull = (info.getValue() || 0) >= (row.kapasitas_siswa || 0);
+            return h("div", { class: "text-center" }, 
+                h("span", { class: `font-bold ${isFull ? 'text-red-600' : 'text-slate-800'}` }, info.getValue() || 0)
+            );
+        }
+    }),
+    columnHelper.display({
+        id: "slot",
+        header: "Ketersediaan Slot",
+        cell: (info) => {
+            const row = info.row.original;
+            const sisa = row.sisa_slot ?? ((row.kapasitas_siswa || 0) - (row.active_placements || 0));
+            return h(SlotCapacityBar, { kapasitas: row.kapasitas_siswa || 0, terisi: row.active_placements || 0, sisa })
+        }
+    }),
+    columnHelper.display({
+        id: "status",
+        header: "Status",
+        cell: (info) => {
+            const row = info.row.original;
+            const sisa = row.sisa_slot ?? ((row.kapasitas_siswa || 0) - (row.active_placements || 0));
+            
+            if (sisa <= 0) {
+                return h("span", { class: "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-700" }, [
+                    h("span", { class: "w-1.5 h-1.5 rounded-full bg-red-500" }),
+                    "Penuh"
+                ]);
+            } else if (sisa <= 2) {
+                return h("span", { class: "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-700" }, [
+                    h("span", { class: "w-1.5 h-1.5 rounded-full bg-amber-500" }),
+                    "Hampir Penuh"
+                ]);
+            } else {
+                return h("span", { class: "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700" }, [
+                    h("span", { class: "w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" }),
+                    "Tersedia"
+                ]);
+            }
+        }
+    })
+];
 
 async function fetchData() {
     loading.value = true;
     try {
-        const params: Record<string, any> = { ...filters.value };
-        Object.keys(params).forEach((key) => { if (params[key] === null) delete params[key]; });
-        const response = await api.getCompanyReport(params);
+        const response = await api.getCompanyReport({
+            page: controls.page.value,
+            limit: controls.limit.value,
+            search: controls.debouncedSearch.value,
+            ...filterDraft.value
+        });
+        
         if (response.success) {
-            if (!response.data || response.data.length === 0) {
-                reportData.value = [
-                    { nama_perusahaan: "PT Contoh Prima", bidang_usaha: "Teknologi Informasi", kapasitas_siswa: 5, active_placements: 2, sisa_slot: 3 },
-                    { nama_perusahaan: "CV Maju Bersama", bidang_usaha: "Multimedia", kapasitas_siswa: 2, active_placements: 2, sisa_slot: 0 },
-                    { nama_perusahaan: "PT Digital Nusantara", bidang_usaha: "Telekomunikasi", kapasitas_siswa: 10, active_placements: 1, sisa_slot: 9 },
-                    { nama_perusahaan: "Studio Kreatif", bidang_usaha: "Desain Grafis", kapasitas_siswa: 3, active_placements: 2, sisa_slot: 1 },
-                ];
-                statistics.value = { total_companies: 4, active_partnerships: 4, total_capacity: 20, utilized_capacity: 7, average_placements_per_company: 1.75, over_capacity_companies: 0 };
-            } else {
-                reportData.value = response.data;
-                statistics.value = response.statistics || null;
-            }
+            reportData.value = response.data || [];
+            statistics.value = response.statistics || null;
+            controls.setTotal(response.pagination?.total ?? response.total ?? reportData.value.length);
         }
         lastUpdated.value = new Date().toLocaleTimeString("id-ID");
-    } catch (error) { console.error("Error fetching company report:", error); } finally { loading.value = false; }
+    } catch (error) { 
+        console.error("Error fetching company report:", error); 
+    } finally { 
+        loading.value = false; 
+    }
 }
 
-function applyFilters() { fetchData(); }
+function applyFilters() { 
+    controls.resetPage();
+    fetchData(); 
+}
+
 function resetFilters() {
-    filterDraft.value = { bidang_usaha: "", status_kerjasama: "", sisa_slot: "" };
-    searchQuery.value = "";
+    filterDraft.value = { bidang_usaha: "", status_kerjasama: "" };
+    controls.resetPage();
+    controls.setSearch("");
     fetchData();
 }
+
+// Watchers for immediate refresh if needed, but we have an explicit apply button
+// We'll follow the pattern of the apply button to avoid too many refreshes on report pages.
 
 async function handleExport(format: "pdf" | "excel") {
     exporting.value = true;

@@ -86,7 +86,7 @@
 
                         <UFormField label="Kata Kunci">
                             <UInput
-                                v-model="filters.search"
+                                v-model="tableSearch"
                                 placeholder="No Agenda, No Surat, Asal..."
                                 class="w-full"
                                 icon="lucide:search"
@@ -151,11 +151,11 @@
                         >Tampilkan:</span
                     >
                     <USelect
-                        v-model="pagination.limit"
-                        :items="[10, 25, 50, 100]"
+                        :model-value="pagination.limit"
+                        :items="pageSizeOptions"
                         size="xs"
                         class="w-20"
-                        @update:modelValue="fetchData"
+                        @update:modelValue="changeLimit"
                     />
                 </div>
             </div>
@@ -280,72 +280,15 @@
             <div
                 class="flex flex-col sm:flex-row items-center justify-between p-5 border-t border-slate-100 bg-slate-50/30 gap-4"
             >
-                <p class="text-sm text-slate-500 font-medium">
-                    Menampilkan
-                    <span class="text-slate-900 font-bold">{{
-                        (pagination.page - 1) * pagination.limit + 1
-                    }}</span>
-                    sampai
-                    <span class="text-slate-900 font-bold">{{
-                        Math.min(
-                            pagination.page * pagination.limit,
-                            pagination.total,
-                        )
-                    }}</span>
-                    dari
-                    <span class="text-slate-900 font-bold">{{
-                        pagination.total
-                    }}</span>
-                    data
-                </p>
-
-                <div class="flex items-center gap-2">
-                    <UButton
-                        variant="outline"
-                        color="neutral"
-                        size="sm"
-                        :disabled="pagination.page === 1"
-                        @click="changePage(pagination.page - 1)"
-                    >
-                        <Icon name="lucide:chevron-left" class="w-4 h-4 mr-1" />
-                        Sebelumnya
-                    </UButton>
-
-                    <div class="flex items-center gap-1 mx-2">
-                        <UButton
-                            v-for="p in Math.ceil(
-                                pagination.total / pagination.limit,
-                            )"
-                            :key="p"
-                            size="sm"
-                            :variant="pagination.page === p ? 'solid' : 'ghost'"
-                            :color="
-                                pagination.page === p ? 'primary' : 'neutral'
-                            "
-                            class="w-9 h-9 justify-center rounded-lg font-bold"
-                            @click="changePage(p)"
-                        >
-                            {{ p }}
-                        </UButton>
-                    </div>
-
-                    <UButton
-                        variant="outline"
-                        color="neutral"
-                        size="sm"
-                        :disabled="
-                            pagination.page * pagination.limit >=
-                            pagination.total
-                        "
-                        @click="changePage(pagination.page + 1)"
-                    >
-                        Berikutnya
-                        <Icon
-                            name="lucide:chevron-right"
-                            class="w-4 h-4 ml-1"
-                        />
-                    </UButton>
-                </div>
+                <TablePagination
+                    :page="pagination.page"
+                    :limit="pagination.limit"
+                    :total="pagination.total"
+                    :total-pages="pagination.totalPages"
+                    :page-size-options="pageSizeOptions"
+                    @update:page="changePage"
+                    @update:limit="changeLimit"
+                />
             </div>
         </div>
 
@@ -720,6 +663,7 @@
 </template>
 
 <script setup lang="ts">
+import TablePagination from "~/components/common/TablePagination.vue";
 import { useSuratMasukPage } from "~/composables/tata-usaha/use-surat-masuk-page";
 
 definePageMeta({ layout: "tata-usaha" });
@@ -733,6 +677,8 @@ const {
     isSearchPanelExpanded,
     suratMasuk,
     pagination,
+    pageSizeOptions,
+    tableSearch,
     filters,
     form,
     managementList,
@@ -749,6 +695,7 @@ const {
     saveSurat,
     confirmDelete,
     changePage,
+    changeLimit,
     toggleStaff,
     handleFileChange,
     openGeneratedPdf,

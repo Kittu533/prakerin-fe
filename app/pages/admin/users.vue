@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useUserApi, type User } from "~/composables/api/use-identity";
+import { normalizeTablePaginationMeta } from "~/utils/table-pagination";
 import { h } from "vue";
 import type { ColumnDef } from "@tanstack/vue-table";
 
@@ -9,7 +10,6 @@ const toast = useToast();
 const userApi = useUserApi();
 
 const loading = ref(true);
-const search = ref("");
 let isUnmounted = false;
 
 onUnmounted(() => {
@@ -23,6 +23,8 @@ const processing = ref(false);
 const resetUser = ref<User | null>(null);
 const newPassword = ref("");
 const showPasswords = ref<Record<string, boolean>>({});
+const pagination = ref({ page: 1, limit: 10, total: 0, totalPages: 1 });
+const tableSearch = ref("");
 
 const toggleShowPassword = (userId: string) => {
     showPasswords.value[userId] = !showPasswords.value[userId];
@@ -194,25 +196,6 @@ const columns: ColumnDef<User, any>[] = [
     },
 ];
 
-// Computed for filtering
-const allFilteredData = computed(() =>
-    data.value.filter((d) => {
-        const matchSearch =
-            !search.value ||
-            d.identifier.toLowerCase().includes(search.value.toLowerCase()) ||
-            (d.nama &&
-                d.nama.toLowerCase().includes(search.value.toLowerCase())) ||
-            (d.additionalInfo &&
-                d.additionalInfo
-                    .toLowerCase()
-                    .includes(search.value.toLowerCase()));
-        const matchRole =
-            filterRole.value === "Semua" ||
-            d.role.toLowerCase() === filterRole.value.toLowerCase();
-        return matchSearch && matchRole;
-    }),
-);
-
 const roleColor = (role: string): { color: string; bg: string } =>
     ({
         admin: { color: "red", bg: "bg-red-100 text-red-600" },
@@ -330,12 +313,31 @@ const copyPassword = () => {
     toast.add({ title: "Password disalin", color: "success" });
 };
 
-const fetchData = async () => {
+const fetchData = async (override?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+}) => {
     loading.value = true;
     try {
-        const response = await userApi.getAll({ limit: 1000 });
+        const response = await userApi.getAll({
+            page: override?.page ?? pagination.value.page,
+            limit: override?.limit ?? pagination.value.limit,
+            search: (override?.search ?? tableSearch.value)?.trim() || undefined,
+            role:
+                filterRole.value !== "Semua"
+                    ? filterRole.value.toLowerCase()
+                    : undefined,
+        });
         if (response.success) {
             data.value = response.data || [];
+            const meta = normalizeTablePaginationMeta(
+                response.pagination || response,
+            );
+            pagination.value.page = meta.page;
+            pagination.value.limit = meta.limit;
+            pagination.value.total = meta.total || response.data?.length || 0;
+            pagination.value.totalPages = meta.totalPages;
         }
     } catch (error) {
         console.error("Failed to fetch users:", error);
@@ -348,11 +350,26 @@ const fetchData = async () => {
     }
 };
 
-// Watch for filter changes to sync with CommonAppDataTable search
 watch([filterRole], () => {
-    // When role filter changes, we need to filter the data
-    // This is handled by allFilteredData computed
+    pagination.value.page = 1;
+    fetchData({
+        page: pagination.value.page,
+        limit: pagination.value.limit,
+        search: tableSearch.value,
+    });
 });
+
+const handleTablePageChange = (page: number) => {
+    fetchData({ page, limit: pagination.value.limit, search: tableSearch.value });
+};
+
+const handleTableLimitChange = (limit: number) => {
+    fetchData({ page: 1, limit, search: tableSearch.value });
+};
+
+const handleTableSearchChange = (search: string) => {
+    tableSearch.value = search;
+};
 
 onMounted(fetchData);
 
@@ -376,14 +393,22 @@ useHead({ title: "Kelola Akun | Admin" });
         </div>
 
         <CommonAppDataTable
-            :data="allFilteredData"
+            mode="server"
+            :data="data"
             :columns="columns"
             :loading="loading"
+            :page="pagination.page"
+            :limit="pagination.limit"
+            :total="pagination.total"
+            :search="tableSearch"
             title="Daftar Pengguna"
             description="Manajemen akun pengguna sistem"
             searchable
             search-placeholder="Cari pengguna..."
             with-time
+            @update:page="handleTablePageChange"
+            @update:limit="handleTableLimitChange"
+            @update:search="handleTableSearchChange"
         >
             <template #toolbar-right>
                 <USelectMenu

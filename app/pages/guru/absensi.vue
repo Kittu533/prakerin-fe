@@ -57,14 +57,11 @@
     <!-- Student List View -->
     <template v-if="!selectedSiswa">
       <div class="bg-white rounded-xl border border-slate-200 p-4">
-        <UInput v-model="searchSiswa" placeholder="Cari nama siswa..." class="w-full">
-          <template #leading>
-            <Icon name="lucide:search" class="w-4 h-4 text-slate-400" />
-          </template>
-        </UInput>
+        <UInput v-model="studentControls.search.value" placeholder="Cari nama siswa..." class="w-full"
+          icon="i-lucide-search" />
       </div>
 
-      <div class="bg-white rounded-xl border border-slate-200">
+      <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
         <div class="px-5 py-4 border-b border-slate-100">
           <h2 class="font-semibold text-slate-900">Siswa Bimbingan</h2>
           <p class="text-xs text-slate-500">Klik untuk melihat riwayat absensi siswa</p>
@@ -82,7 +79,7 @@
         </div>
 
         <div v-else class="divide-y divide-slate-100">
-          <div v-for="siswa in filteredSiswa" :key="siswa.id"
+          <div v-for="siswa in siswaList" :key="siswa.id"
             class="flex items-center gap-4 px-5 py-4 hover:bg-slate-50 cursor-pointer transition-colors"
             @click="selectSiswa(siswa)">
             <div
@@ -106,119 +103,33 @@
             </div>
           </div>
 
-          <div v-if="!filteredSiswa.length" class="py-12 text-center">
+          <div v-if="!siswaList.length" class="py-12 text-center">
             <Icon name="lucide:users" class="w-12 h-12 text-slate-300 mx-auto mb-3" />
             <p class="text-slate-500">Tidak ada siswa</p>
           </div>
         </div>
+
+        <CommonTablePagination v-if="studentControls.total.value > 0" :page="studentControls.page.value"
+          :limit="studentControls.limit.value" :total="studentControls.total.value"
+          @update:page="studentControls.changePage" @update:limit="studentControls.changeLimit" />
       </div>
     </template>
 
     <!-- Absensi List View -->
     <template v-else>
-      <!-- Filters -->
-      <div class="bg-white rounded-xl border border-slate-200 p-4">
-        <div class="flex flex-col sm:flex-row gap-3">
-          <UInput v-model="filterDate" type="date" class="flex-1 sm:flex-none sm:w-44" />
-          <USelectMenu v-model="filterStatus" :options="statusOptions" placeholder="Filter Status"
-            class="w-full sm:w-40" />
-          <USelectMenu v-model="itemsPerPage" :options="perPageOptions" class="w-full sm:w-28" />
-        </div>
-      </div>
-
-      <!-- Data Table (Desktop) -->
-      <div class="hidden lg:block bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <div v-if="loadingAbsensi" class="p-4 space-y-3">
-          <USkeleton v-for="i in 5" :key="i" class="h-14 rounded-lg" />
-        </div>
-        <div v-else class="overflow-x-auto">
-          <table class="w-full">
-            <thead class="bg-slate-50 border-b border-slate-200">
-              <tr>
-                <th class="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase">No</th>
-                <th class="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase">Tanggal</th>
-                <th class="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase">Check In</th>
-                <th class="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase">Check Out</th>
-                <th class="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase">Durasi</th>
-                <th class="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase">Status</th>
-                <th class="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase">Keterangan</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-              <tr v-for="(item, index) in paginatedAbsensi" :key="item.id" class="hover:bg-slate-50 transition-colors">
-                <td class="px-4 py-3 text-sm text-slate-600">{{ startIndex + index + 1 }}</td>
-                <td class="px-4 py-3 text-sm text-slate-900 whitespace-nowrap">{{ item.tanggal }}</td>
-                <td class="px-4 py-3 text-sm text-slate-600">{{ item.checkIn }}</td>
-                <td class="px-4 py-3 text-sm text-slate-600">{{ item.checkOut || '-' }}</td>
-                <td class="px-4 py-3 text-sm text-slate-600">{{ item.durasi }}</td>
-                <td class="px-4 py-3">
-                  <UBadge :color="getStatusColor(item.status)" variant="subtle" size="xs">{{ item.status }}</UBadge>
-                </td>
-                <td class="px-4 py-3 text-sm text-slate-500">{{ item.keterangan || '-' }}</td>
-              </tr>
-            </tbody>
-          </table>
-
-          <div v-if="!paginatedAbsensi.length" class="py-12 text-center">
-            <Icon name="lucide:calendar-x" class="w-12 h-12 text-slate-300 mx-auto mb-3" />
-            <p class="text-slate-500">Tidak ada data absensi</p>
-          </div>
-        </div>
-      </div>
-
-      <!-- Card List (Mobile) -->
-      <div class="lg:hidden space-y-3">
-        <template v-if="loadingAbsensi">
-          <div v-for="i in 3" :key="i" class="bg-white rounded-xl border border-slate-200 p-4">
-            <USkeleton class="h-4 w-3/4 mb-2" />
-            <USkeleton class="h-3 w-1/2" />
+      <CommonAppDataTable :data="absensiData" :columns="attendanceColumns" :loading="loadingAbsensi" mode="server"
+        :page="attendanceControls.page.value" :limit="attendanceControls.limit.value"
+        :total="attendanceControls.total.value" :searchable="false" title="Data Absensi"
+        description="Riwayat absensi siswa terpilih" @update:page="attendanceControls.changePage"
+        @update:limit="attendanceControls.changeLimit">
+        <template #toolbar-right>
+          <div class="flex flex-col sm:flex-row gap-3">
+            <UInput v-model="filterDate" type="date" class="w-full sm:w-44" />
+            <USelectMenu v-model="filterStatus" :options="['Hadir', 'Izin', 'Sakit', 'Alpa']" placeholder="Filter Status"
+              class="w-full sm:w-40" />
           </div>
         </template>
-        <template v-else>
-          <div v-for="item in paginatedAbsensi" :key="item.id" class="bg-white rounded-xl border border-slate-200 p-4">
-            <div class="flex items-center justify-between mb-3">
-              <div class="flex items-center gap-2">
-                <div class="p-2 rounded-lg" :class="getStatusBg(item.status)">
-                  <Icon name="lucide:calendar-check" class="w-4 h-4" />
-                </div>
-                <div>
-                  <p class="font-medium text-slate-900 text-sm">{{ item.tanggal }}</p>
-                  <p class="text-xs text-slate-500">{{ item.durasi }}</p>
-                </div>
-              </div>
-              <UBadge :color="getStatusColor(item.status)" variant="subtle" size="xs">{{ item.status }}</UBadge>
-            </div>
-
-            <div class="flex items-center justify-between">
-              <div class="flex gap-4 text-sm">
-                <div>
-                  <p class="text-xs text-slate-500">Check In</p>
-                  <p class="font-medium text-slate-900">{{ item.checkIn }}</p>
-                </div>
-                <div>
-                  <p class="text-xs text-slate-500">Check Out</p>
-                  <p class="font-medium text-slate-900">{{ item.checkOut || '-' }}</p>
-                </div>
-              </div>
-            </div>
-            <p v-if="item.keterangan" class="text-xs text-slate-500 mt-2">{{ item.keterangan }}</p>
-          </div>
-
-          <div v-if="!paginatedAbsensi.length" class="bg-white rounded-xl border border-slate-200 py-12 text-center">
-            <Icon name="lucide:calendar-x" class="w-12 h-12 text-slate-300 mx-auto mb-3" />
-            <p class="text-slate-500">Tidak ada data absensi</p>
-          </div>
-        </template>
-      </div>
-
-      <!-- Pagination -->
-      <div v-if="totalPages > 1"
-        class="bg-white rounded-xl border border-slate-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <p class="text-sm text-slate-500">
-          Menampilkan {{ startIndex + 1 }}-{{ endIndex }} dari {{ totalItems }} data
-        </p>
-        <UPagination v-model:page="currentPage" :total="totalItems" :items-per-page="itemsPerPage" size="sm" />
-      </div>
+      </CommonAppDataTable>
     </template>
   </div>
 </template>
@@ -226,6 +137,10 @@
 <script setup lang="ts">
 import { useGuruApi } from '~/composables/api/use-guru'
 import { useAbsensiApi } from '~/composables/api/use-internship'
+import { useServerTableControls } from '~/composables/use-server-table-controls'
+import { normalizeTablePaginationMeta } from '~/utils/table-pagination'
+import { h, resolveComponent } from 'vue'
+import type { ColumnDef } from '@tanstack/vue-table'
 
 definePageMeta({ layout: 'guru' })
 
@@ -235,47 +150,31 @@ const { getAll: getAbsensi } = useAbsensiApi()
 const toast = useToast()
 const loading = ref(true)
 const loadingAbsensi = ref(false)
-const searchSiswa = ref('')
 const filterStatus = ref<string | null>(null)
 const filterDate = ref('')
 const selectedSiswa = ref<any>(null)
-const currentPage = ref(1)
-const itemsPerPage = ref(10)
 
-const statusOptions = ['Hadir', 'Izin', 'Sakit', 'Alpa']
-const perPageOptions = [5, 10, 25, 50]
 const stats = reactive({ hadir: 0, izin: 0, sakit: 0, alpa: 0, total: 0 })
 
 // Data
 const siswaList = ref<any[]>([])
 const absensiData = ref<any[]>([])
 
+// Controls for Student List
+const studentControls = useServerTableControls({
+  initialLimit: 10,
+  onChange: () => fetchSiswa()
+})
+
+// Controls for Attendance List
+const attendanceControls = useServerTableControls({
+  initialLimit: 10,
+  onChange: () => fetchAbsensi()
+})
+
 function getInitials(name: string): string {
   return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)
 }
-
-const filteredSiswa = computed(() => {
-  if (!searchSiswa.value) return siswaList.value
-  return siswaList.value.filter(s =>
-    s.nama.toLowerCase().includes(searchSiswa.value.toLowerCase())
-  )
-})
-
-const filteredAbsensi = computed(() => {
-  return absensiData.value.filter(item => {
-    const matchStatus = !filterStatus.value || item.status === filterStatus.value
-    return matchStatus
-  })
-})
-
-// Pagination computed
-const totalItems = computed(() => filteredAbsensi.value.length)
-const totalPages = computed(() => Math.ceil(totalItems.value / itemsPerPage.value))
-const startIndex = computed(() => (currentPage.value - 1) * itemsPerPage.value)
-const endIndex = computed(() => Math.min(startIndex.value + itemsPerPage.value, totalItems.value))
-const paginatedAbsensi = computed(() => filteredAbsensi.value.slice(startIndex.value, endIndex.value))
-
-watch([filterStatus, itemsPerPage], () => { currentPage.value = 1 })
 
 function formatTime(dt: string | null): string {
   if (!dt) return '-'
@@ -292,45 +191,6 @@ function formatStatus(raw: string): string {
   return map[raw] || raw
 }
 
-const selectSiswa = async (siswa: any) => {
-  selectedSiswa.value = siswa
-  loadingAbsensi.value = true
-  currentPage.value = 1
-
-  try {
-    const res = await getAbsensi({ id_penempatan: siswa.id_penempatan, limit: 100 })
-    if (res?.data) {
-      absensiData.value = res.data.map((a: any) => ({
-        id: a.id_absensi,
-        tanggal: new Date(a.tanggal).toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }),
-        checkIn: formatTime(a.waktu_masuk),
-        checkOut: formatTime(a.waktu_keluar),
-        durasi: a.waktu_masuk && a.waktu_keluar ? calculateDuration(a.waktu_masuk, a.waktu_keluar) : '-',
-        status: formatStatus(a.status_absensi),
-        statusRaw: a.status_absensi,
-        keterangan: a.keterangan || ''
-      }))
-
-      // Update stats for selected student
-      const counts = { hadir: 0, izin: 0, sakit: 0, alpa: 0 }
-      for (const a of absensiData.value) {
-        const key = a.statusRaw as keyof typeof counts
-        if (key in counts) counts[key]++
-      }
-      stats.hadir = counts.hadir
-      stats.izin = counts.izin
-      stats.sakit = counts.sakit
-      stats.alpa = counts.alpa
-      stats.total = absensiData.value.length
-    }
-  } catch (e) {
-    console.warn('Failed to fetch absensi:', e)
-    absensiData.value = []
-  } finally {
-    loadingAbsensi.value = false
-  }
-}
-
 function calculateDuration(start: string, end: string): string {
   try {
     const s = new Date(start)
@@ -344,16 +204,6 @@ function calculateDuration(start: string, end: string): string {
   } catch {
     return '-'
   }
-}
-
-const backToList = () => {
-  selectedSiswa.value = null
-  absensiData.value = []
-  filterStatus.value = null
-  filterDate.value = ''
-  currentPage.value = 1
-  // Reset stats to overall
-  recalcOverallStats()
 }
 
 type BadgeColor = 'primary' | 'secondary' | 'success' | 'warning' | 'error' | 'info' | 'neutral'
@@ -373,64 +223,205 @@ const getStatusBg = (status: string) => {
   return bgs[status] || 'bg-slate-100 text-slate-600'
 }
 
-function recalcOverallStats() {
-  let h = 0, i = 0, s = 0, a = 0
-  for (const siswa of siswaList.value) {
-    h += siswa.countHadir
-    i += siswa.countIzin
-    s += siswa.countSakit
-    a += siswa.countAlpa
-  }
-  stats.hadir = h
-  stats.izin = i
-  stats.sakit = s
-  stats.alpa = a
-  stats.total = h + i + s + a
+const attendanceColumns: ColumnDef<any, any>[] = [
+  {
+    id: 'no',
+    header: 'No',
+    cell: ({ row }) => (attendanceControls.page.value - 1) * attendanceControls.limit.value + row.index + 1,
+  },
+  {
+    accessorKey: 'tanggal',
+    header: 'Tanggal',
+  },
+  {
+    accessorKey: 'checkIn',
+    header: 'Check In',
+  },
+  {
+    accessorKey: 'checkOut',
+    header: 'Check Out',
+  },
+  {
+    accessorKey: 'durasi',
+    header: 'Durasi',
+  },
+  {
+    accessorKey: 'status',
+    header: 'Status',
+    cell: ({ row }) => h(resolveComponent('UBadge'), {
+      color: getStatusColor(row.original.status),
+      variant: 'subtle',
+      size: 'xs'
+    }, () => row.original.status),
+  },
+  {
+    accessorKey: 'keterangan',
+    header: 'Keterangan',
+  },
+]
+
+const selectSiswa = async (siswa: any) => {
+  selectedSiswa.value = siswa
+  attendanceControls.resetPage()
+  await fetchAbsensi()
 }
 
-async function fetchData() {
+const fetchAbsensi = async () => {
+  if (!selectedSiswa.value) return
+  loadingAbsensi.value = true
+
   try {
-    const res = await guruApi.getSiswaBimbingan({ limit: 100 })
+    const res = await getAbsensi({
+      id_penempatan: selectedSiswa.value.id_penempatan,
+      page: attendanceControls.page.value,
+      limit: attendanceControls.limit.value,
+      status: filterStatus.value?.toLowerCase() || undefined,
+      tanggal_mulai: filterDate.value || undefined,
+      tanggal_selesai: filterDate.value || undefined
+    })
 
     if (res?.data) {
-      siswaList.value = res.data
-        .filter((p: any) => p.status_penempatan === 'aktif')
-        .map((p: any) => {
-          const absensiArr = p.absensi || []
-          const countHadir = absensiArr.filter((a: any) => a.status_absensi === 'hadir').length
-          const countIzin = absensiArr.filter((a: any) => a.status_absensi === 'izin').length
-          const countSakit = absensiArr.filter((a: any) => a.status_absensi === 'sakit').length
-          const countAlpa = absensiArr.filter((a: any) => a.status_absensi === 'alpa').length
-          const total = absensiArr.length
-          const kehadiran = total > 0 ? Math.round((countHadir / total) * 100) : 0
+      absensiData.value = res.data.map((a: any) => ({
+        id: a.id_absensi,
+        tanggal: new Date(a.tanggal).toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }),
+        checkIn: formatTime(a.jam_masuk || a.waktu_masuk),
+        checkOut: formatTime(a.jam_keluar || a.waktu_keluar),
+        durasi: (a.jam_masuk || a.waktu_masuk) && (a.jam_keluar || a.waktu_keluar) ? calculateDuration(a.jam_masuk || a.waktu_masuk, a.jam_keluar || a.waktu_keluar) : '-',
+        status: formatStatus(a.status_absensi || a.status),
+        statusRaw: a.status_absensi || a.status,
+        keterangan: a.keterangan || ''
+      }))
 
-          return {
-            id: p.siswa?.id_siswa || p.id_penempatan,
-            id_penempatan: p.id_penempatan,
-            nama: p.siswa?.nama_siswa || '-',
-            inisial: getInitials(p.siswa?.nama_siswa || 'XX'),
-            kelas: p.siswa?.kelas?.nama_kelas || '-',
-            industri: p.perusahaan?.nama_perusahaan || '-',
-            kehadiran,
-            totalAbsensi: total,
-            countHadir,
-            countIzin,
-            countSakit,
-            countAlpa,
-          }
-        })
+      const meta = normalizeTablePaginationMeta(res.pagination || res.meta || res)
+      attendanceControls.setTotal(meta.total)
 
-      recalcOverallStats()
+      // Update stats for selected student (we'd need all records for accurate stats, but for now we use what we have or another API)
+      // Since stats are shown at the top, maybe we should fetch them separately.
+      await fetchStudentStats(selectedSiswa.value.id_penempatan)
     }
   } catch (e) {
-    console.warn('Failed to fetch data:', e)
+    console.warn('Failed to fetch absensi:', e)
+    absensiData.value = []
+  } finally {
+    loadingAbsensi.value = false
+  }
+}
+
+async function fetchStudentStats(id_penempatan: string) {
+  try {
+    // There is getStatsByPenempatan in guruApi
+    const res = await guruApi.getStatsByPenempatan(id_penempatan)
+    if (res?.data) {
+      // Note: the backend response for getStatsByPenempatan might differ from our needs.
+      // Based on use-guru.ts:
+      // kehadiran_persen: number; total_logbook: number; total_hari_pkl: number; logbook_pending: number; logbook_approved: number;
+      // It doesn't have breakdown of hadir/izin/sakit/alpa.
+      
+      // If so, we might need another way or just use the current page's data for breakdown (less accurate)
+      // Let's try to get all absensi for stats
+      const allRes = await getAbsensi({ id_penempatan, limit: 1000 })
+      if (allRes?.data) {
+        const counts = { hadir: 0, izin: 0, sakit: 0, alpa: 0 }
+        for (const a of allRes.data) {
+          const status = (a.status_absensi || a.status || '').toLowerCase()
+          if (status === 'hadir') counts.hadir++
+          else if (status === 'izin') counts.izin++
+          else if (status === 'sakit') counts.sakit++
+          else if (status === 'alpa' || status === 'alpha') counts.alpa++
+        }
+        stats.hadir = counts.hadir
+        stats.izin = counts.izin
+        stats.sakit = counts.sakit
+        stats.alpa = counts.alpa
+        stats.total = allRes.data.length
+      }
+    }
+  } catch (e) {
+    console.warn('Failed to fetch student stats:', e)
+  }
+}
+
+const backToList = () => {
+  selectedSiswa.value = null
+  absensiData.value = []
+  filterStatus.value = null
+  filterDate.value = ''
+  attendanceControls.resetPage()
+  fetchOverallStats()
+}
+
+async function fetchOverallStats() {
+  try {
+    const res = await guruApi.getSiswaBimbingan({ limit: 1000 })
+    if (res?.data) {
+      let h = 0, i = 0, s = 0, a = 0
+      for (const p of res.data) {
+        const absensiArr = p.absensi || []
+        h += absensiArr.filter((a: any) => a.status_absensi === 'hadir').length
+        i += absensiArr.filter((a: any) => a.status_absensi === 'izin').length
+        s += absensiArr.filter((a: any) => a.status_absensi === 'sakit').length
+        a += absensiArr.filter((a: any) => a.status_absensi === 'alpa' || a.status_absensi === 'alpha').length
+      }
+      stats.hadir = h
+      stats.izin = i
+      stats.sakit = s
+      stats.alpa = a
+      stats.total = h + i + s + a
+    }
+  } catch (e) {
+    console.warn('Failed to fetch overall stats:', e)
+  }
+}
+
+async function fetchSiswa() {
+  loading.value = true
+  try {
+    const res = await guruApi.getSiswaBimbingan({
+      page: studentControls.page.value,
+      limit: studentControls.limit.value,
+      search: studentControls.debouncedSearch.value || undefined,
+      status_penempatan: 'aktif'
+    })
+
+    if (res?.data) {
+      siswaList.value = res.data.map((p: any) => {
+        const absensiArr = p.absensi || []
+        const countHadir = absensiArr.filter((a: any) => a.status_absensi === 'hadir').length
+        const total = absensiArr.length
+        const kehadiran = total > 0 ? Math.round((countHadir / total) * 100) : 0
+
+        return {
+          id: p.siswa?.id_siswa || p.id_penempatan,
+          id_penempatan: p.id_penempatan,
+          nama: p.siswa?.nama_siswa || '-',
+          inisial: getInitials(p.siswa?.nama_siswa || 'XX'),
+          kelas: p.siswa?.kelas?.nama_kelas || '-',
+          industri: p.perusahaan?.nama_perusahaan || '-',
+          kehadiran,
+          totalAbsensi: total,
+        }
+      })
+
+      const meta = normalizeTablePaginationMeta(res.pagination || res.meta || res)
+      studentControls.setTotal(meta.total)
+    }
+  } catch (e) {
+    console.warn('Failed to fetch siswa:', e)
   } finally {
     loading.value = false
   }
 }
 
+watch([filterStatus, filterDate], () => {
+  if (selectedSiswa.value) {
+    attendanceControls.resetPage()
+    fetchAbsensi()
+  }
+})
+
 onMounted(() => {
-  fetchData()
+  fetchSiswa()
+  fetchOverallStats()
 })
 
 useHead({ title: 'Absensi Siswa | Guru PKL' })

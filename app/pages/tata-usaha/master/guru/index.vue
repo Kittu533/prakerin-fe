@@ -31,7 +31,7 @@
                         >Cari Data</label
                     >
                     <UInput
-                        v-model="filters.search"
+                        v-model="tableSearch"
                         placeholder="Nama, NIP, atau Jabatan..."
                         icon="i-heroicons-magnifying-glass"
                         size="lg"
@@ -187,45 +187,15 @@
                 </template>
             </UTable>
 
-            <!-- Pagination -->
-            <div
-                class="flex items-center justify-between p-4 border-t border-slate-100 bg-slate-50/30"
-            >
-                <p class="text-xs text-slate-500 font-medium">
-                    Showing
-                    {{ (pagination.page - 1) * pagination.limit + 1 }} to
-                    {{
-                        Math.min(
-                            pagination.page * pagination.limit,
-                            pagination.total,
-                        )
-                    }}
-                    of {{ pagination.total }}
-                </p>
-                <div class="flex items-center gap-2">
-                    <UButton
-                        variant="neutral"
-                        size="xs"
-                        :disabled="pagination.page === 1"
-                        class="bg-white border-slate-200 text-slate-600 hover:bg-slate-50 shadow-sm"
-                        @click="changePage(pagination.page - 1)"
-                    >
-                        Previous
-                    </UButton>
-                    <UButton
-                        variant="neutral"
-                        size="xs"
-                        :disabled="
-                            pagination.page * pagination.limit >=
-                            pagination.total
-                        "
-                        class="bg-white border-slate-200 text-slate-600 hover:bg-slate-50 shadow-sm"
-                        @click="changePage(pagination.page + 1)"
-                    >
-                        Next
-                    </UButton>
-                </div>
-            </div>
+            <TablePagination
+                :page="pagination.page"
+                :limit="pagination.limit"
+                :total="pagination.total"
+                :total-pages="pagination.totalPages"
+                :page-size-options="pageSizeOptions"
+                @update:page="changePage"
+                @update:limit="changeLimit"
+            />
         </div>
 
         <!-- Detail Modal -->
@@ -309,6 +279,7 @@
 
 <script setup lang="ts">
 import { useMasterGuruPage } from "~/composables/tata-usaha/use-master-guru-page";
+import TablePagination from "~/components/common/TablePagination.vue";
 import MassManagementCard from "~/components/master/MassManagementCard.vue";
 
 definePageMeta({ layout: "tata-usaha" });
@@ -321,9 +292,11 @@ const {
     selectedGuru,
     guruListView,
     pagination,
+    pageSizeOptions,
     filters,
     kelompokOptions,
     columns,
+    tableSearch,
     fetchData,
     handleUpload,
     handleDownloadTemplate,
@@ -332,6 +305,7 @@ const {
     viewDetail,
     confirmDelete,
     changePage,
+    changeLimit,
 } = useMasterGuruPage();
 
 useHead({ title: "Data Guru | Tata Usaha" });

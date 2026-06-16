@@ -513,6 +513,7 @@ export function useSiswaLogbookApi() {
     params?: {
       page?: number;
       limit?: number;
+      search?: string;
       status_persetujuan?: string;
     },
   ) {
@@ -521,6 +522,7 @@ export function useSiswaLogbookApi() {
     if (idPenempatan) query.append("id_penempatan", idPenempatan);
     if (params?.page) query.append("page", String(params.page));
     if (params?.limit) query.append("limit", String(params.limit));
+    if (params?.search) query.append("search", params.search);
     if (params?.status_persetujuan)
       query.append("status_persetujuan", params.status_persetujuan);
 

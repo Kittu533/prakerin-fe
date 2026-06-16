@@ -299,6 +299,7 @@
 
 <script setup lang="ts">
 import { useSiswaAbsensiApi, useSiswaLogbookApi, useSiswaPenempatanApi, type SiswaAbsensi, type SiswaLogbook } from '~/composables/api/use-siswa'
+import { useSystemSettingsApi } from '~/composables/api/use-system-settings'
 import { formatTime } from '~/utils/format-date'
 
 definePageMeta({ layout: 'siswa' })
@@ -308,6 +309,7 @@ const config = useRuntimeConfig()
 const absensiApi = useSiswaAbsensiApi()
 const logbookApi = useSiswaLogbookApi()
 const penempatanApi = useSiswaPenempatanApi()
+const systemSettingsApi = useSystemSettingsApi()
 
 const activeTab = ref<'absensi' | 'logbook' | 'selfie'>('absensi')
 const submittingAbsensi = ref(false)
@@ -320,6 +322,7 @@ const isDevMode = computed(() => Boolean(config.public.dev))
 const penempatan = ref<any>(null)
 const todayAttendance = ref<SiswaAbsensi | null>(null)
 const todayLogbook = ref<SiswaLogbook | null>(null)
+const geofenceRadiusMeters = ref<number | null>(null)
 
 const attendanceForm = reactive({
   status_absensi: 'hadir' as 'hadir' | 'izin' | 'sakit',
@@ -401,8 +404,8 @@ const distanceMeter = computed(() => {
 })
 
 const withinRange = computed(() => {
-  if (!officeCoords.value || distanceMeter.value === null) return true
-  return distanceMeter.value <= 500
+  if (!officeCoords.value || distanceMeter.value === null || geofenceRadiusMeters.value === null) return false
+  return distanceMeter.value <= geofenceRadiusMeters.value
 })
 
 const officeLocationText = computed(() => {
@@ -572,7 +575,20 @@ const refreshLocation = () => {
   setTimeout(() => resume(), 600)
 }
 
+const loadGeofenceSettings = async () => {
+  try {
+    const response = await systemSettingsApi.getGeofenceSettings()
+    if (response.success && response.data?.geofence_radius_meters) {
+      geofenceRadiusMeters.value = response.data.geofence_radius_meters
+    }
+  } catch (error) {
+    console.error('[GeofenceSettings] Gagal memuat radius geofence:', error)
+  }
+}
+
 const loadInitial = async () => {
+  await loadGeofenceSettings()
+
   const penempatanRes = await penempatanApi.getMyPenempatan()
   if (!penempatanRes.success || !penempatanRes.data) {
     toast.add({ title: 'Penempatan aktif tidak ditemukan', color: 'warning' })

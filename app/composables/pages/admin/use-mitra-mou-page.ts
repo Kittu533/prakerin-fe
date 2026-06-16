@@ -1,5 +1,6 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { useMouApi, usePerusahaanApi, type Mou, type Perusahaan } from "~/composables/api/use-partner";
+import { useServerTableControls } from "~/composables/use-server-table-controls";
 import { resolveStoredFileUrl } from "~/utils/stored-file";
 
 interface MouRow {
@@ -37,10 +38,17 @@ export function useMitraMouPage() {
 
   const sourceData = ref<Mou[]>([]);
   const companyOptions = ref<Perusahaan[]>([]);
-  const paginationMeta = ref({ page: 1, limit: 100, total: 0, totalPages: 1 });
+  const tableControls = useServerTableControls({
+    initialPage: 1,
+    initialLimit: 10,
+    initialSearch: "",
+    onChange: async ({ page, limit }) => {
+      await fetchMouData({ page, limit });
+    },
+  });
 
   const filters = ref({
-    nama: "",
+    nama: tableControls.search.value,
     alamat: "",
     bidang: "Semua Bidang",
     masa_berlaku: "Semua Masa Berlaku",
@@ -104,12 +112,13 @@ export function useMitraMouPage() {
     }));
   });
 
-  const paginationText = computed(() => {
-    const total = paginationMeta.value.total;
-    const start = total > 0 ? (paginationMeta.value.page - 1) * paginationMeta.value.limit + 1 : 0;
-    const end = Math.min(paginationMeta.value.page * paginationMeta.value.limit, total);
-    return `Menampilkan ${start} - ${end} dari ${total} MoU`;
-  });
+  const pagination = computed(() => ({
+    page: tableControls.page.value,
+    limit: tableControls.limit.value,
+    total: tableControls.total.value,
+    totalPages: tableControls.totalPages.value,
+    range: tableControls.range.value,
+  }));
 
   const modalTitle = computed(() => (isEditing.value ? "Kelola Data MoU" : "Tambah Data MoU"));
   const submitButtonText = computed(() => (isEditing.value ? "SIMPAN PERUBAHAN" : "SIMPAN DATA"));
@@ -133,13 +142,13 @@ export function useMitraMouPage() {
 
   function buildQueryParams() {
     return {
-      nama: filters.value.nama || undefined,
+      nama: tableControls.debouncedSearch.value || undefined,
       alamat: filters.value.alamat || undefined,
       bidang: filters.value.bidang !== "Semua Bidang" ? filters.value.bidang : undefined,
       masa_berlaku:
         filters.value.masa_berlaku !== "Semua Masa Berlaku" ? filters.value.masa_berlaku : undefined,
-      page: 1,
-      limit: 100,
+      page: tableControls.page.value,
+      limit: tableControls.limit.value,
     };
   }
 
@@ -206,10 +215,14 @@ export function useMitraMouPage() {
     return message || fallback;
   }
 
-  async function fetchMouData() {
+  async function fetchMouData(override?: { page?: number; limit?: number }) {
     loading.value = true;
     try {
-      const params = buildQueryParams();
+      const params = {
+        ...buildQueryParams(),
+        page: override?.page ?? tableControls.page.value,
+        limit: override?.limit ?? tableControls.limit.value,
+      };
       const [listRes, statsRes] = await Promise.all([
         mouApi.getAll(params),
         mouApi.getStats(params),
@@ -218,14 +231,13 @@ export function useMitraMouPage() {
       const normalizedList = normalizeListResponse(listRes);
       sourceData.value = normalizedList.rows;
       if (normalizedList.meta) {
-        paginationMeta.value = normalizedList.meta;
+        tableControls.page.value = normalizedList.meta.page;
+        tableControls.limit.value = normalizedList.meta.limit;
+        tableControls.setTotal(normalizedList.meta.total || 0);
       } else {
-        paginationMeta.value = {
-          page: 1,
-          limit: 100,
-          total: normalizedList.rows.length,
-          totalPages: 1,
-        };
+        tableControls.page.value = params.page;
+        tableControls.limit.value = params.limit;
+        tableControls.setTotal(normalizedList.rows.length);
       }
 
       stats.value = normalizeStatsResponse(statsRes);
@@ -434,17 +446,27 @@ export function useMitraMouPage() {
     isModalOpen.value = true;
   }
 
-  let filterTimeout: ReturnType<typeof setTimeout> | null = null;
+  watch(
+    tableControls.search,
+    (value) => {
+      filters.value.nama = value;
+    },
+    { immediate: true },
+  );
 
   watch(
-    filters,
-    () => {
-      if (filterTimeout) clearTimeout(filterTimeout);
-      filterTimeout = setTimeout(() => {
-        void fetchMouData();
-      }, 350);
+    () => filters.value.nama,
+    (value) => {
+      tableControls.setSearch(value);
     },
-    { deep: true },
+  );
+
+  watch(
+    () => [filters.value.alamat, filters.value.bidang, filters.value.masa_berlaku],
+    () => {
+      tableControls.resetPage();
+      void fetchMouData({ page: 1, limit: tableControls.limit.value });
+    },
   );
 
   onMounted(async () => {
@@ -471,7 +493,8 @@ export function useMitraMouPage() {
     bidangOptions,
     companyOptions,
     selectedCompany,
-    paginationText,
+    pagination,
+    pageSizeOptions: tableControls.pageSizeOptions,
     modalTitle,
     submitButtonText,
     isEditing,
@@ -481,6 +504,8 @@ export function useMitraMouPage() {
     handleDokumenFileChange,
     handleSave,
     handleKelolaMou,
+    changePage: tableControls.changePage,
+    changeLimit: tableControls.changeLimit,
     formatDate,
   };
 }

@@ -125,11 +125,13 @@ export function usePeriodePKLApi() {
     limit?: number;
     status?: string;
     id_tahun_ajaran?: string;
+    search?: string;
   }) {
     const query = new URLSearchParams();
     if (params?.page) query.append("page", String(params.page));
     if (params?.limit) query.append("limit", String(params.limit));
     if (params?.status) query.append("status", params.status);
+    if (params?.search?.trim()) query.append("search", params.search.trim());
     if (params?.id_tahun_ajaran)
       query.append("id_tahun_ajaran", params.id_tahun_ajaran);
 

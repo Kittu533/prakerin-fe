@@ -77,7 +77,7 @@
                 <div class="space-y-1.5 lg:col-span-1">
                     <label class="text-xs font-bold uppercase tracking-wider text-slate-600">Cari Disposisi</label>
                     <UInput
-                        v-model="filters.search"
+                        v-model="tableSearch"
                         placeholder="Nomor surat, asal, atau perihal..."
                         icon="lucide:search"
                         size="lg"
@@ -140,11 +140,11 @@
                 <div class="flex items-center gap-2">
                     <span class="text-xs text-slate-500">Per halaman</span>
                     <USelect
-                        v-model="pagination.limit"
+                        :model-value="pagination.limit"
                         :items="pageSizeOptions"
                         size="xs"
                         class="w-20"
-                        @update:model-value="applyFilters"
+                        @update:model-value="changeLimit"
                     />
                 </div>
             </div>
@@ -421,22 +421,14 @@
                 v-if="!loading && disposisiList.length"
                 class="flex flex-col items-start gap-3 border-t border-slate-100 px-6 py-4 sm:flex-row sm:items-center sm:justify-between"
             >
-                <p class="text-xs text-slate-500">
-                    Menampilkan
-                    <strong>{{ pagination.total === 0 ? 0 : (pagination.page - 1) * pagination.limit + 1 }}</strong>
-                    sampai
-                    <strong>{{ Math.min(pagination.page * pagination.limit, pagination.total) }}</strong>
-                    dari
-                    <strong>{{ pagination.total }}</strong>
-                    disposisi
-                </p>
-                <UPagination
-                    v-model:page="pagination.page"
-                    :items-per-page="pagination.limit"
+                <TablePagination
+                    :page="pagination.page"
+                    :limit="pagination.limit"
                     :total="pagination.total"
-                    :sibling-count="1"
-                    show-edges
+                    :total-pages="pagination.totalPages"
+                    :page-size-options="pageSizeOptions"
                     @update:page="changePage"
+                    @update:limit="changeLimit"
                 />
             </div>
         </div>
@@ -469,13 +461,12 @@
 </template>
 
 <script setup lang="ts">
+import TablePagination from "~/components/common/TablePagination.vue";
 import { useDisposisiPage } from "~/composables/tata-usaha/use-disposisi-page";
 import DisposisiDetailModal from "~/components/tata-usaha/disposisi/DisposisiDetailModal.vue";
 import DisposisiFormModal from "~/components/tata-usaha/disposisi/DisposisiFormModal.vue";
 
 definePageMeta({ layout: "tata-usaha" });
-
-const SEARCH_DEBOUNCE_MS = 400;
 
 const {
     loading,
@@ -487,6 +478,8 @@ const {
     managementList,
     disposisiList,
     pagination,
+    pageSizeOptions,
+    tableSearch,
     filters,
     form,
     formError,
@@ -510,6 +503,7 @@ const {
     setStatus,
     confirmDelete,
     changePage,
+    changeLimit,
 } = useDisposisiPage();
 
 // =====================
@@ -557,20 +551,13 @@ const statCards = computed(() => [
 // =====================
 // Filter helpers
 // =====================
-const pageSizeOptions = [
-    { label: "10", value: 10 },
-    { label: "25", value: 25 },
-    { label: "50", value: 50 },
-    { label: "100", value: 100 },
-];
-
 const hasActiveFilters = computed(() => {
-    return Boolean(filters.value.search) || filters.value.status !== "" || filters.value.prioritas !== "";
+    return Boolean(tableSearch.value) || filters.value.status !== "" || filters.value.prioritas !== "";
 });
 
 const activeFilterLabel = computed(() => {
     const parts: string[] = [];
-    if (filters.value.search) parts.push(`Kata kunci: "${filters.value.search}"`);
+    if (tableSearch.value) parts.push(`Kata kunci: "${tableSearch.value}"`);
     if (filters.value.status) {
         const s = statusFilterOptions.value.find((o) => o.value === filters.value.status);
         if (s) parts.push(`Status: ${s.label}`);
@@ -586,16 +573,6 @@ function setStatusFilter(status: string) {
     filters.value.status = status;
     applyFilters();
 }
-
-// Debounced search
-let searchTimer: ReturnType<typeof setTimeout> | null = null;
-watch(
-    () => filters.value.search,
-    () => {
-        if (searchTimer) clearTimeout(searchTimer);
-        searchTimer = setTimeout(() => applyFilters(), SEARCH_DEBOUNCE_MS);
-    },
-);
 
 // =====================
 // Deadline helpers

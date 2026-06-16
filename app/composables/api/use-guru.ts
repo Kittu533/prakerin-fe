@@ -280,11 +280,13 @@ export function useGuruApi() {
     page?: number;
     limit?: number;
     status_penempatan?: "aktif" | "selesai" | "dibatalkan";
+    search?: string;
   }) {
     const query = new URLSearchParams();
     if (params?.page) query.append("page", String(params.page));
     if (params?.limit) query.append("limit", String(params.limit));
     if (params?.status_penempatan) query.append("status_penempatan", params.status_penempatan);
+    if (params?.search) query.append("search", params.search);
 
     const { data } = await apiFetch<PaginatedResponse<SiswaBimbingan>>(
       "PlacementService",
@@ -451,10 +453,12 @@ export function useGuruApi() {
   async function getAbsensiCorrections(params?: {
     page?: number;
     limit?: number;
+    search?: string;
   }) {
     const query = new URLSearchParams();
     if (params?.page) query.append("page", String(params.page));
     if (params?.limit) query.append("limit", String(params.limit));
+    if (params?.search) query.append("search", params.search);
 
     const { data } = await apiFetch<PaginatedResponse<any>>(
       "PlacementService",

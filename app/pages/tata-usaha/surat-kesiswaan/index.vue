@@ -478,12 +478,11 @@
                     <div class="flex-1 space-y-1">
                         <label class="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">Pencarian Cepat</label>
                         <UInput
-                            v-model="filters.search"
+                            v-model="tableSearch"
                             placeholder="Cari nomor surat, nama siswa, atau keperluan..."
                             icon="lucide:search"
                             class="w-full font-medium rounded-xl shadow-sm ring-1 ring-slate-100"
                             size="lg"
-                            @keyup.enter="fetchData"
                         />
                     </div>
                     <UButton color="neutral" variant="soft" size="lg" class="px-8 font-bold h-[44px] rounded-xl border border-slate-200" @click="fetchData">
@@ -577,38 +576,15 @@
                 </div>
 
                 <!-- Pagination -->
-                <div class="flex flex-col sm:flex-row items-center justify-between mt-4 px-2 gap-4 bg-slate-50/50 p-4 rounded-2xl border border-slate-100 shadow-inner shadow-white">
-                    <p class="text-[11px] text-slate-500 font-bold uppercase tracking-widest opacity-60">
-                        Total Database: <span class="text-slate-900">{{ pagination.total }} Record</span>
-                    </p>
-                    <div class="flex items-center gap-2">
-                        <UButton 
-                            variant="outline" 
-                            color="neutral" 
-                            size="sm" 
-                            class="font-bold px-4 rounded-xl bg-white border-slate-200" 
-                            :disabled="pagination.page === 1" 
-                            @click="changePage(pagination.page - 1)"
-                        >
-                            <Icon name="lucide:chevron-left" class="w-4 h-4 mr-1" />
-                            Prev
-                        </UButton>
-                        <div class="flex items-center gap-1">
-                            <span class="text-[11px] font-black px-4 py-1.5 bg-blue-600 text-white shadow-md shadow-blue-100 rounded-xl">{{ pagination.page }}</span>
-                        </div>
-                        <UButton 
-                            variant="outline" 
-                            color="neutral" 
-                            size="sm" 
-                            class="font-bold px-4 rounded-xl bg-white border-slate-200" 
-                            :disabled="pagination.page * pagination.limit >= pagination.total" 
-                            @click="changePage(pagination.page + 1)"
-                        >
-                            Next
-                            <Icon name="lucide:chevron-right" class="w-4 h-4 ml-1" />
-                        </UButton>
-                    </div>
-                </div>
+                <TablePagination
+                    :page="pagination.page"
+                    :limit="pagination.limit"
+                    :total="pagination.total"
+                    :total-pages="pagination.totalPages"
+                    :page-size-options="pageSizeOptions"
+                    @update:page="changePage"
+                    @update:limit="changeLimit"
+                />
             </div>
         </div>
 
@@ -691,6 +667,7 @@
 </template>
 
 <script setup lang="ts">
+import TablePagination from "~/components/common/TablePagination.vue";
 import { useSuratKesiswaanPage } from "../../../composables/pages/tata-usaha/use-surat-kesiswaan-page";
 
 definePageMeta({ layout: "tata-usaha" });
@@ -711,7 +688,8 @@ const {
     selectedSurat,
     suratKesiswaan,
     pagination,
-    filters,
+    pageSizeOptions,
+    tableSearch,
     form,
     filterSiswa,
     selectedSiswa,
@@ -750,6 +728,7 @@ const {
     editSurat,
     confirmDelete,
     changePage,
+    changeLimit,
     hasGeneratedFile,
     downloadGeneratedFile,
 } = vm;

@@ -3,8 +3,10 @@ import { useSuratKesiswaan, type SuratKesiswaan } from "~/composables/api/use-su
 import { useSuratMasuk, type SuratMasuk } from "~/composables/api/use-surat-masuk";
 import { useSiswaApi, type Siswa } from "~/composables/api/use-academic";
 import { useGuruApi } from "~/composables/api/use-guru";
+import { useServerTableControls } from "~/composables/use-server-table-controls";
 import { useSweetAlert } from "~/composables/use-sweet-alert";
 import { buildStoredFileUrl, normalizeStoredFileRef, resolveStoredFileUrl } from "~/utils/stored-file";
+import { normalizeTablePaginationMeta } from "~/utils/table-pagination";
 
 const DOC_TUGAS = "Surat Tugas (Kegiatan Luar Sekolah)";
 const DOC_KETERANGAN_SISWA = "Surat Keterangan Siswa Aktif";
@@ -89,8 +91,28 @@ export function useSuratKesiswaanPage() {
 
   const suratKesiswaan = ref<SuratKesiswaan[]>([]);
   const rawSuratMasukList = ref<SuratMasuk[]>([]);
-  const pagination = ref({ page: 1, limit: 10, total: 0 });
   const filters = ref({ search: "" });
+  const tableControls = useServerTableControls({
+    initialPage: 1,
+    initialLimit: 10,
+    initialSearch: "",
+    onChange: async ({ page, limit, search }) => {
+      await fetchData({ page, limit, search });
+    },
+  });
+  const pagination = computed(() => ({
+    page: tableControls.page.value,
+    limit: tableControls.limit.value,
+    total: tableControls.total.value,
+    totalPages: tableControls.totalPages.value,
+  }));
+  const tableSearch = computed({
+    get: () => tableControls.search.value,
+    set: (value: string) => {
+      tableControls.setSearch(value);
+      filters.value.search = value;
+    },
+  });
 
   const form = ref(createDefaultForm());
 
@@ -539,17 +561,25 @@ export function useSuratKesiswaanPage() {
     });
   }
 
-  async function fetchData() {
+  async function fetchData(override?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+  }) {
     loading.value = true;
     try {
       const res = await getAllSuratKesiswaan({
-        page: pagination.value.page,
-        limit: pagination.value.limit,
-        search: filters.value.search || undefined,
+        page: override?.page ?? tableControls.page.value,
+        limit: override?.limit ?? tableControls.limit.value,
+        search: (override?.search ?? tableControls.debouncedSearch.value)?.trim() || undefined,
       });
       if (res.success && res.data) {
         suratKesiswaan.value = pickList<SuratKesiswaan>(res.data);
-        pagination.value.total = res.data.total;
+        const meta = normalizeTablePaginationMeta(res.data);
+        tableControls.page.value = meta.page;
+        tableControls.limit.value = meta.limit;
+        tableControls.setTotal(meta.total);
+        filters.value.search = tableControls.search.value;
       }
     } finally {
       loading.value = false;
@@ -831,9 +861,12 @@ export function useSuratKesiswaanPage() {
     });
   }
 
-  function changePage(page: number) {
-    pagination.value.page = page;
-    fetchData();
+  async function changePage(page: number) {
+    await tableControls.changePage(page);
+  }
+
+  async function changeLimit(limit: number) {
+    await tableControls.changeLimit(limit);
   }
 
   watch(
@@ -895,6 +928,8 @@ export function useSuratKesiswaanPage() {
     suratKesiswaan,
     pagination,
     filters,
+    pageSizeOptions: tableControls.pageSizeOptions,
+    tableSearch,
     form,
     filterSiswa,
     selectedSiswa,
@@ -938,6 +973,7 @@ export function useSuratKesiswaanPage() {
     editSurat,
     confirmDelete,
     changePage,
+    changeLimit,
     hasGeneratedFile,
     downloadGeneratedFile,
   };

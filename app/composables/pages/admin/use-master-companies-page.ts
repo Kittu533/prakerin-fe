@@ -5,6 +5,7 @@ import {
   type Perusahaan,
   type PerusahaanStats,
 } from "~/composables/api/use-partner";
+import { useServerTableControls } from "~/composables/use-server-table-controls";
 import { useSweetAlert } from "~/composables/use-sweet-alert";
 
 type StatusFilter = "semua" | "aktif" | "nonaktif";
@@ -68,6 +69,17 @@ export function useMasterCompaniesPage() {
     kota: [],
   });
   const actionId = ref<string | null>(null);
+  const tableControls = useServerTableControls({
+    initialPage: 1,
+    initialLimit: 10,
+    initialSearch: "",
+    onChange: async ({ page, limit, search }) => {
+      await Promise.all([
+        fetchData({ page, limit, search }),
+        fetchStats(search),
+      ]);
+    },
+  });
 
   const filters = ref<CompanyFilters>({
     search: "",
@@ -140,8 +152,8 @@ export function useMasterCompaniesPage() {
         const index = table
           .getSortedRowModel()
           .rows.findIndex((item) => item.id === row.id);
-        const pageSize = table.getState().pagination.pageSize;
-        const pageIndex = table.getState().pagination.pageIndex;
+        const pageSize = tableControls.limit.value;
+        const pageIndex = tableControls.page.value - 1;
 
         return h(
           "span",
@@ -346,13 +358,19 @@ export function useMasterCompaniesPage() {
     filters.value.arsip = !filters.value.arsip;
   }
 
-  async function fetchData() {
+  async function fetchData(override?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+  }) {
     loading.value = true;
 
     try {
       const response = await perusahaanApi.getAll({
-        limit: 1000,
-        search: filters.value.search || undefined,
+        page: override?.page ?? tableControls.page.value,
+        limit: override?.limit ?? tableControls.limit.value,
+        search:
+          (override?.search ?? tableControls.debouncedSearch.value)?.trim() || undefined,
         status_kerjasama: mapStatusFilter(filters.value.statusKerjasama),
         mou_aktif: mapMouFilter(filters.value.mouAktif),
         arsip: filters.value.arsip,
@@ -360,6 +378,15 @@ export function useMasterCompaniesPage() {
 
       if (response.success) {
         data.value = response.data || [];
+        const meta = response.meta || {
+          page: override?.page ?? tableControls.page.value,
+          limit: override?.limit ?? tableControls.limit.value,
+          total: response.data?.length || 0,
+          totalPages: 1,
+        };
+        tableControls.page.value = meta.page;
+        tableControls.limit.value = meta.limit;
+        tableControls.setTotal(meta.total || 0);
         return;
       }
 
@@ -377,10 +404,10 @@ export function useMasterCompaniesPage() {
     }
   }
 
-  async function fetchStats() {
+  async function fetchStats(searchValue?: string) {
     try {
       const response = await perusahaanApi.getStats({
-        search: filters.value.search || undefined,
+        search: (searchValue ?? tableControls.debouncedSearch.value)?.trim() || undefined,
         status_kerjasama: mapStatusFilter(filters.value.statusKerjasama),
         mou_aktif: mapMouFilter(filters.value.mouAktif),
         arsip: filters.value.arsip,
@@ -411,7 +438,14 @@ export function useMasterCompaniesPage() {
   async function refreshData() {
     refreshing.value = true;
     try {
-      await Promise.all([fetchData(), fetchStats()]);
+      await Promise.all([
+        fetchData({
+          page: tableControls.page.value,
+          limit: tableControls.limit.value,
+          search: tableControls.debouncedSearch.value,
+        }),
+        fetchStats(tableControls.debouncedSearch.value),
+      ]);
     } finally {
       refreshing.value = false;
     }
@@ -485,15 +519,18 @@ export function useMasterCompaniesPage() {
     }
   }
 
-  let searchTimeout: ReturnType<typeof setTimeout> | null = null;
+  watch(
+    tableControls.search,
+    (value) => {
+      filters.value.search = value;
+    },
+    { immediate: true },
+  );
 
   watch(
     () => filters.value.search,
-    () => {
-      if (searchTimeout) clearTimeout(searchTimeout);
-      searchTimeout = setTimeout(() => {
-        void refreshData();
-      }, 300);
+    (value) => {
+      tableControls.setSearch(value);
     },
   );
 
@@ -508,6 +545,7 @@ export function useMasterCompaniesPage() {
           arsip: filters.value.arsip ? "1" : undefined,
         },
       });
+      tableControls.resetPage();
       void refreshData();
     },
   );
@@ -518,6 +556,7 @@ export function useMasterCompaniesPage() {
       filters.value.mouAktif,
     ],
     () => {
+      tableControls.resetPage();
       void refreshData();
     },
   );
@@ -534,6 +573,14 @@ export function useMasterCompaniesPage() {
     data,
     columns,
     filters,
+    tableSearch: tableControls.search,
+    pagination: computed(() => ({
+      page: tableControls.page.value,
+      limit: tableControls.limit.value,
+      total: tableControls.total.value,
+      totalPages: tableControls.totalPages.value,
+    })),
+    pageSizeOptions: tableControls.pageSizeOptions,
     pageTitle,
     pageDescription,
     summaryCards,
@@ -543,5 +590,7 @@ export function useMasterCompaniesPage() {
     navigateToCreate,
     toggleArchiveMode,
     refreshData,
+    changePage: tableControls.changePage,
+    changeLimit: tableControls.changeLimit,
   };
 }

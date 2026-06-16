@@ -4,6 +4,7 @@ import {
     useKelasApi,
     type Siswa,
 } from "~/composables/api/use-academic";
+import { normalizeTablePaginationMeta } from "~/utils/table-pagination";
 import { h } from "vue";
 import type { ColumnDef } from "@tanstack/vue-table";
 
@@ -18,6 +19,9 @@ const loading = ref(true);
 
 const data = ref<Siswa[]>([]);
 const allKelas = ref<any[]>([]);
+const pagination = ref({ page: 1, limit: 10, total: 0, totalPages: 1 });
+const tableSearch = ref("");
+const selectedKelas = ref<string | undefined>(undefined);
 
 const navigateToCreate = () => {
     router.push("/admin/master/students/create");
@@ -217,12 +221,28 @@ const columns: ColumnDef<Siswa, any>[] = [
     },
 ];
 
-async function fetchData() {
+async function fetchData(override?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+}) {
     loading.value = true;
     try {
-        const response = await siswaApi.getAll({ limit: 1000 });
+        const response = await siswaApi.getAll({
+            page: override?.page ?? pagination.value.page,
+            limit: override?.limit ?? pagination.value.limit,
+            search: (override?.search ?? tableSearch.value)?.trim() || undefined,
+            id_kelas: selectedKelas.value || undefined,
+        });
         if (response.success) {
             data.value = response.data || [];
+            const meta = normalizeTablePaginationMeta(
+                response.pagination || response,
+            );
+            pagination.value.page = meta.page;
+            pagination.value.limit = meta.limit;
+            pagination.value.total = meta.total || response.data?.length || 0;
+            pagination.value.totalPages = meta.totalPages;
         }
     } catch (error) {
         console.error("Failed to fetch siswa:", error);
@@ -264,6 +284,27 @@ function confirmDelete(item: Siswa) {
         });
 }
 
+watch(selectedKelas, () => {
+    pagination.value.page = 1;
+    fetchData({
+        page: pagination.value.page,
+        limit: pagination.value.limit,
+        search: tableSearch.value,
+    });
+});
+
+const handleTablePageChange = (page: number) => {
+    fetchData({ page, limit: pagination.value.limit, search: tableSearch.value });
+};
+
+const handleTableLimitChange = (limit: number) => {
+    fetchData({ page: 1, limit, search: tableSearch.value });
+};
+
+const handleTableSearchChange = (search: string) => {
+    tableSearch.value = search;
+};
+
 onMounted(async () => {
     await Promise.all([fetchData(), fetchKelas()]);
 });
@@ -298,14 +339,23 @@ useHead({ title: "Siswa | Admin" });
             :data="data"
             :columns="columns"
             :loading="loading"
+            mode="server"
+            :page="pagination.page"
+            :limit="pagination.limit"
+            :total="pagination.total"
+            :search="tableSearch"
             title="Daftar Siswa"
             description="Kelola data siswa sekolah"
             searchable
             search-placeholder="Cari siswa..."
             with-time
+            @update:page="handleTablePageChange"
+            @update:limit="handleTableLimitChange"
+            @update:search="handleTableSearchChange"
         >
             <template #toolbar-right>
                 <USelectMenu
+                    v-model="selectedKelas"
                     :items="[
                         { label: 'Semua Kelas', value: undefined },
                         ...allKelas.map((k) => ({

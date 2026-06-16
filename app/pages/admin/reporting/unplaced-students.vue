@@ -150,142 +150,30 @@
             </Transition>
         </div>
 
-        <!-- Table Card -->
-        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-4 flex-wrap">
-                <div>
-                    <h2 class="font-semibold text-slate-900">Daftar Siswa Belum Mendapat Tempat</h2>
-                    <p class="text-xs text-slate-400 mt-0.5">{{ filteredData.length }} siswa ditemukan</p>
-                </div>
-                <div class="flex items-center gap-2">
-                    <div class="relative">
-                        <input v-model="searchQuery" placeholder="Cari nama / kelas..."
-                            class="pl-9 pr-3 py-1.5 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-rose-500 focus:border-rose-500 bg-slate-50 focus:bg-white w-56 transition-all" />
-                        <Icon name="lucide:search"
-                            class="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                    </div>
-                    <UButton color="neutral" variant="ghost" size="xs" @click="fetchData" :loading="loading"
-                        title="Refresh">
-                        <Icon name="lucide:refresh-cw" class="w-4 h-4" />
-                    </UButton>
-                </div>
-            </div>
-
-            <!-- Loading state -->
-            <div v-if="loading" class="flex items-center justify-center py-16">
-                <div class="flex flex-col items-center gap-3">
-                    <div class="w-10 h-10 border-4 border-rose-200 border-t-rose-600 rounded-full animate-spin"></div>
-                    <p class="text-sm text-slate-500">Memuat data laporan...</p>
-                </div>
-            </div>
-
-            <!-- Table -->
-            <div v-else class="overflow-x-auto">
-                <table class="w-full text-sm">
-                    <thead>
-                        <tr class="bg-slate-50 border-b border-slate-100">
-                            <th
-                                class="text-left px-5 py-3 font-semibold text-slate-500 text-xs uppercase tracking-wide">
-                                #</th>
-                            <th
-                                class="text-left px-5 py-3 font-semibold text-slate-500 text-xs uppercase tracking-wide">
-                                Siswa</th>
-                            <th
-                                class="text-left px-5 py-3 font-semibold text-slate-500 text-xs uppercase tracking-wide">
-                                Kelas</th>
-                            <th
-                                class="text-left px-5 py-3 font-semibold text-slate-500 text-xs uppercase tracking-wide">
-                                Jurusan</th>
-                            <th
-                                class="text-center px-5 py-3 font-semibold text-slate-500 text-xs uppercase tracking-wide">
-                                Total Pengajuan</th>
-                            <th
-                                class="text-center px-5 py-3 font-semibold text-slate-500 text-xs uppercase tracking-wide">
-                                Status Terkini</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-50">
-                        <tr v-for="(row, i) in filteredData" :key="i"
-                            class="hover:bg-rose-50/40 transition-colors group">
-                            <td class="px-5 py-4 text-slate-400 font-medium text-xs">{{ i + 1 }}</td>
-                            <td class="px-5 py-4">
-                                <div class="flex items-center gap-3">
-                                    <div
-                                        class="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-400 to-red-600 flex items-center justify-center text-white font-bold text-sm shrink-0 shadow-sm">
-                                        {{ (row.nama_siswa || '?').charAt(0).toUpperCase() }}
-                                    </div>
-                                    <div>
-                                        <p class="font-semibold text-slate-800">{{ row.nama_siswa }}</p>
-                                        <p class="text-xs text-slate-400">NIS: {{ row.nis || '-' }}</p>
-                                    </div>
-                                </div>
-                            </td>
-                            <td class="px-5 py-4">
-                                <span
-                                    class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 bg-slate-100 px-2.5 py-1 rounded-full">
-                                    <Icon name="lucide:school" class="w-3 h-3" />
-                                    {{ row.kelas?.nama_kelas || '-' }}
-                                </span>
-                            </td>
-                            <td class="px-5 py-4">
-                                <span
-                                    class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 bg-slate-100 px-2.5 py-1 rounded-full">
-                                    <Icon name="lucide:book-open" class="w-3 h-3" />
-                                    {{ row.kelas?.jurusan?.nama_jurusan || '-' }}
-                                </span>
-                            </td>
-                            <td class="px-5 py-4 text-center">
-                                <span class="font-bold text-slate-800">{{ row.total_pengajuan ?? 0 }}</span>
-                                <span class="text-xs text-slate-400 ml-1">diproses</span>
-                            </td>
-                            <td class="px-5 py-4 text-center">
-                                <template v-if="!row.status_terakhir">
-                                    <span
-                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">
-                                        <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>Belum Mengajukan
-                                    </span>
-                                </template>
-                                <template v-else-if="row.status_terakhir === 'ditolak'">
-                                    <span
-                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-700">
-                                        <span class="w-1.5 h-1.5 rounded-full bg-red-500"></span>Ditolak
-                                    </span>
-                                </template>
-                                <template v-else-if="row.status_terakhir === 'menunggu'">
-                                    <span
-                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-700">
-                                        <span
-                                            class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>Menunggu
-                                    </span>
-                                </template>
-                                <template v-else>
-                                    <span
-                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">
-                                        <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>{{
-                                        row.status_terakhir }}
-                                    </span>
-                                </template>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-
-                <div v-if="filteredData.length === 0"
-                    class="flex flex-col items-center justify-center py-16 gap-3 text-slate-400">
-                    <Icon name="lucide:check-circle" class="w-12 h-12 opacity-30 text-emerald-500" />
-                    <p class="font-medium">Semua siswa sudah mendapatkan tempat!</p>
-                    <p class="text-xs">Atau coba ubah filter pencarian</p>
-                </div>
-            </div>
-
-            <!-- Table Footer -->
-            <div v-if="!loading && filteredData.length > 0"
-                class="px-5 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                <span>Menampilkan <strong class="text-slate-700">{{ filteredData.length }}</strong> dari <strong
-                        class="text-slate-700">{{ reportData.length }}</strong> siswa</span>
-                <span>Diperbarui: {{ lastUpdated }}</span>
-            </div>
-        </div>
+        <!-- CommonAppDataTable -->
+        <CommonAppDataTable
+            :data="reportData"
+            :columns="columns"
+            title="Daftar Siswa Belum Mendapat Tempat"
+            description="Early warning system – siswa yang belum ditempatkan magang"
+            :loading="loading"
+            mode="server"
+            :page="controls.page.value"
+            :limit="controls.limit.value"
+            :total="controls.total.value"
+            :searchable="true"
+            @update:page="controls.changePage"
+            @update:limit="controls.changeLimit"
+            @update:search="controls.setSearch"
+        >
+            <template #toolbar-right>
+                <UButton color="white" variant="solid" size="xs" class="font-semibold shadow"
+                    @click="showExportModal = true">
+                    <Icon name="lucide:download" class="w-3.5 h-3.5 mr-1" />
+                    Export
+                </UButton>
+            </template>
+        </CommonAppDataTable>
 
         <!-- Export Modal -->
         <UModal v-model:open="showExportModal">
@@ -379,16 +267,24 @@
 </template>
 
 <script setup lang="ts">
+import { h, ref, reactive, computed, onMounted, watch } from "vue";
+import { createColumnHelper, type ColumnDef } from "@tanstack/vue-table";
 import { useReportingApi } from "~/composables/api/use-reporting-api";
+import { useServerTableControls } from "~/composables/use-server-table-controls";
 
 definePageMeta({ layout: "admin" });
 
 const api = useReportingApi();
+const columnHelper = createColumnHelper<any>();
+
+const controls = useServerTableControls({
+    onChange: () => fetchData(),
+});
+
 const loading = ref(false);
 const exporting = ref(false);
 const showExportModal = ref(false);
 const isFilterOpen = ref(false);
-const searchQuery = ref("");
 const reportData = ref<any[]>([]);
 const statistics = ref<any>(null);
 const lastUpdated = ref("—");
@@ -408,46 +304,102 @@ const activeFilterCount = computed(() =>
     Object.values(filterDraft.value).filter((v) => v !== "" && v !== null).length
 );
 
-const filteredData = computed(() => {
-    let data = reportData.value;
-    const q = searchQuery.value.toLowerCase().trim();
-    if (q) {
-        data = data.filter(
-            (r) =>
-                r.nama_siswa?.toLowerCase().includes(q) ||
-                r.kelas?.nama_kelas?.toLowerCase().includes(q) ||
-                r.nis?.toLowerCase().includes(q)
-        );
-    }
-    if (filterDraft.value.jurusan) {
-        data = data.filter((r) =>
-            r.kelas?.jurusan?.nama_jurusan?.toLowerCase().includes(filterDraft.value.jurusan.toLowerCase())
-        );
-    }
-    if (filterDraft.value.kelas) {
-        data = data.filter((r) =>
-            r.kelas?.nama_kelas?.toLowerCase().includes(filterDraft.value.kelas.toLowerCase())
-        );
-    }
-    return data;
-});
+const columns: ColumnDef<any, any>[] = [
+    columnHelper.accessor("nama_siswa", {
+        header: "Siswa",
+        cell: (info) => {
+            const row = info.row.original;
+            return h("div", { class: "flex items-center gap-3" }, [
+                h("div", { class: "w-9 h-9 rounded-xl bg-gradient-to-br from-rose-400 to-red-600 flex items-center justify-center text-white font-bold text-sm shrink-0 shadow-sm" }, 
+                    (info.getValue() || "?").charAt(0).toUpperCase()
+                ),
+                h("div", [
+                    h("p", { class: "font-semibold text-slate-800" }, info.getValue()),
+                    h("p", { class: "text-xs text-slate-400" }, `NIS: ${row.nis || '-'}`)
+                ])
+            ]);
+        }
+    }),
+    columnHelper.accessor("kelas.nama_kelas", {
+        header: "Kelas",
+        cell: (info) => h("span", { class: "inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 bg-slate-100 px-2.5 py-1 rounded-full" }, [
+            h(Icon, { name: "lucide:school", class: "w-3 h-3" }),
+            info.getValue() || '-'
+        ])
+    }),
+    columnHelper.accessor("kelas.jurusan.nama_jurusan", {
+        header: "Jurusan",
+        cell: (info) => h("span", { class: "inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 bg-slate-100 px-2.5 py-1 rounded-full" }, [
+            h(Icon, { name: "lucide:book-open", class: "w-3 h-3" }),
+            info.getValue() || '-'
+        ])
+    }),
+    columnHelper.accessor("total_pengajuan", {
+        header: "Total Pengajuan",
+        cell: (info) => h("div", { class: "text-center" }, [
+            h("span", { class: "font-bold text-slate-800" }, info.getValue() ?? 0),
+            h("span", { class: "text-xs text-slate-400 ml-1" }, "diproses")
+        ])
+    }),
+    columnHelper.accessor("status_terakhir", {
+        header: "Status Terkini",
+        cell: (info) => {
+            const status = info.getValue();
+            let colorClass = "bg-slate-100 text-slate-600";
+            let dotClass = "bg-slate-400";
+            let label = status || 'Belum Mengajukan';
+
+            if (status === 'ditolak') {
+                colorClass = "bg-red-100 text-red-700";
+                dotClass = "bg-red-500";
+            } else if (status === 'menunggu') {
+                colorClass = "bg-amber-100 text-amber-700";
+                dotClass = "bg-amber-500 animate-pulse";
+                label = "Menunggu";
+            }
+
+            return h("div", { class: "text-center" }, 
+                h("span", { class: `inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold ${colorClass}` }, [
+                    h("span", { class: `w-1.5 h-1.5 rounded-full ${dotClass}` }),
+                    label
+                ])
+            );
+        }
+    })
+];
 
 async function fetchData() {
     loading.value = true;
     try {
-        const response = await api.getUnplacedStudentsReport({});
+        const response = await api.getUnplacedStudentsReport({
+            page: controls.page.value,
+            limit: controls.limit.value,
+            search: controls.debouncedSearch.value,
+            ...filterDraft.value
+        });
+        
         if (response.success) {
             reportData.value = response.data || [];
             statistics.value = response.statistics || null;
+            controls.setTotal(response.pagination?.total ?? response.total ?? reportData.value.length);
         }
         lastUpdated.value = new Date().toLocaleTimeString("id-ID");
-    } catch (error) { console.error("Error fetching unplaced students report:", error); } finally { loading.value = false; }
+    } catch (error) { 
+        console.error("Error fetching unplaced students report:", error); 
+    } finally { 
+        loading.value = false; 
+    }
 }
 
-function applyFilters() { fetchData(); }
+function applyFilters() { 
+    controls.resetPage();
+    fetchData(); 
+}
+
 function resetFilters() {
     filterDraft.value = { jurusan: "", kelas: "" };
-    searchQuery.value = "";
+    controls.resetPage();
+    controls.setSearch("");
     fetchData();
 }
 

@@ -91,7 +91,7 @@
                 <div class="space-y-1.5 lg:col-span-1">
                     <label class="text-xs font-bold uppercase tracking-wider text-slate-600">Cari Guru</label>
                     <UInput
-                        v-model="filters.search"
+                        v-model="tableSearch"
                         placeholder="Nama atau NIP..."
                         icon="lucide:search"
                         size="lg"
@@ -145,11 +145,11 @@
                 <div class="flex items-center gap-2">
                     <span class="text-xs text-slate-500">Per halaman</span>
                     <USelect
-                        v-model="pagination.limit"
+                        :model-value="pagination.limit"
                         :items="pageSizeOptions"
                         size="xs"
                         class="w-20"
-                        @update:model-value="onPageSizeChange"
+                        @update:model-value="changeLimit"
                     />
                 </div>
             </div>
@@ -378,22 +378,14 @@
                 v-if="!loading && pagination.total > 0"
                 class="flex flex-col items-start gap-3 border-t border-slate-100 px-6 py-4 sm:flex-row sm:items-center sm:justify-between"
             >
-                <p class="text-xs text-slate-500">
-                    Menampilkan
-                    <strong>{{ ((pagination.page - 1) * pagination.limit) + 1 }}</strong>
-                    sampai
-                    <strong>{{ Math.min(pagination.page * pagination.limit, pagination.total) }}</strong>
-                    dari
-                    <strong>{{ pagination.total }}</strong>
-                    guru
-                </p>
-                <UPagination
-                    v-model:page="pagination.page"
-                    :items-per-page="pagination.limit"
+                <TablePagination
+                    :page="pagination.page"
+                    :limit="pagination.limit"
                     :total="pagination.total"
-                    :sibling-count="1"
-                    show-edges
+                    :total-pages="pagination.totalPages"
+                    :page-size-options="pageSizeOptions"
                     @update:page="changePage"
+                    @update:limit="changeLimit"
                 />
             </div>
         </div>
@@ -402,9 +394,12 @@
 
 <script setup lang="ts">
 import QRCode from "qrcode";
+import TablePagination from "~/components/common/TablePagination.vue";
 import { useGuruApi, type Guru } from "~/composables/api/use-academic";
 import { useSignatureApi } from "~/composables/api/use-signature";
+import { useServerTableControls } from "~/composables/use-server-table-controls";
 import { useSweetAlert } from "~/composables/use-sweet-alert";
+import { normalizeTablePaginationMeta } from "~/utils/table-pagination";
 
 definePageMeta({ layout: "tata-usaha" });
 
@@ -417,7 +412,6 @@ const {
 } = useSignatureApi();
 const { showError, showSuccess, showConfirmation, showInfo } = useSweetAlert();
 
-const SEARCH_DEBOUNCE_MS = 400;
 type StatusFilter = "all" | "penandatangan" | "has_qr" | "no_qr" | "invalid";
 
 // =====================
@@ -432,16 +426,26 @@ const editingGuruId = ref<string | null>(null);
 const verifyingAll = ref(false);
 
 const guruList = ref<Guru[]>([]);
-const pagination = ref({ page: 1, limit: 10, total: 0 });
 const filters = ref<{ search: string; status: StatusFilter }>({
     search: "",
     status: "all",
 });
-const pageSizeOptions = [
-    { label: "10", value: 10 },
-    { label: "20", value: 20 },
-    { label: "50", value: 50 },
-];
+const tableControls = useServerTableControls({
+    initialPage: 1,
+    initialLimit: 10,
+    initialSearch: "",
+    onChange: async ({ page, limit, search }) => {
+        await fetchData({ page, limit, search });
+    },
+});
+const pagination = computed(() => ({
+    page: tableControls.page.value,
+    limit: tableControls.limit.value,
+    total: tableControls.total.value,
+    totalPages: tableControls.totalPages.value,
+}));
+const pageSizeOptions = tableControls.pageSizeOptions;
+const tableSearch = tableControls.search;
 
 const qrPreviewMap = ref<Record<string, string>>({});
 const verificationMap = ref<
@@ -484,7 +488,7 @@ const statusFilterOptions = computed<Array<{ label: string; value: StatusFilter;
     ];
 });
 
-const hasActiveFilters = computed(() => Boolean(filters.value.search) || filters.value.status !== "all");
+const hasActiveFilters = computed(() => Boolean(tableSearch.value) || filters.value.status !== "all");
 
 const displayedGuruList = computed(() => {
     return guruList.value.filter((guru) => {
@@ -580,13 +584,13 @@ function signatureStatusLabel(guruId: string) {
 // =====================
 // Fetch
 // =====================
-async function fetchData() {
+async function fetchData(override?: { page?: number; limit?: number; search?: string }) {
     loading.value = true;
     try {
         const result = await getAll({
-            page: pagination.value.page,
-            limit: pagination.value.limit,
-            search: filters.value.search || undefined,
+            page: override?.page ?? tableControls.page.value,
+            limit: override?.limit ?? tableControls.limit.value,
+            search: (override?.search ?? tableControls.debouncedSearch.value)?.trim() || undefined,
         });
 
         if (!result.success) {
@@ -595,8 +599,11 @@ async function fetchData() {
         }
 
         guruList.value = result.data || [];
-        const meta = result.meta || result.pagination;
-        pagination.value.total = meta?.total || 0;
+        const meta = normalizeTablePaginationMeta(result);
+        tableControls.page.value = meta.page;
+        tableControls.limit.value = meta.limit;
+        tableControls.setTotal(meta.total);
+        filters.value.search = tableSearch.value;
 
         await refreshSignatureStates();
     } catch (error: any) {
@@ -844,34 +851,24 @@ async function toggleSigner(guru: Guru) {
 // Pagination & filters
 // =====================
 function changePage(page: number) {
-    pagination.value.page = page;
-    void fetchData();
+    void tableControls.changePage(page);
 }
 
-function onPageSizeChange() {
-    pagination.value.page = 1;
-    void fetchData();
+function changeLimit(limit: number | string) {
+    void tableControls.changeLimit(Number(limit));
 }
 
 function resetFilters() {
+    tableSearch.value = "";
     filters.value.search = "";
     filters.value.status = "all";
-    pagination.value.page = 1;
-    void fetchData();
+    tableControls.resetPage();
+    void fetchData({
+        page: tableControls.page.value,
+        limit: tableControls.limit.value,
+        search: "",
+    });
 }
-
-// Debounced search
-let searchTimer: ReturnType<typeof setTimeout> | null = null;
-watch(
-    () => filters.value.search,
-    () => {
-        if (searchTimer) clearTimeout(searchTimer);
-        searchTimer = setTimeout(() => {
-            pagination.value.page = 1;
-            void fetchData();
-        }, SEARCH_DEBOUNCE_MS);
-    },
-);
 
 // =====================
 // Init

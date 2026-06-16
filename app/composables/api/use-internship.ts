@@ -114,6 +114,12 @@ export interface PaginatedResponse<T> {
   success: boolean;
   message: string;
   data: T[];
+  meta?: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
   pagination?: {
     page: number;
     limit: number;
@@ -195,21 +201,32 @@ export function usePenempatanApi() {
     page?: number;
     limit?: number;
     status?: string;
+    status_penempatan?: string;
     siswa_id?: string;
     id_perusahaan?: string;
     id_guru?: string;
     id_tahun_ajaran?: string;
+    tahun_ajaran_id?: string;
+    id_periode_pkl?: string;
+    search?: string;
   }) {
     const query = new URLSearchParams();
     if (params?.page) query.append("page", String(params.page));
     if (params?.limit) query.append("limit", String(params.limit));
-    if (params?.status) query.append("status", params.status);
+    if (params?.status_penempatan || params?.status)
+      query.append("status_penempatan", params.status_penempatan || params.status!);
     if (params?.siswa_id) query.append("siswa_id", String(params.siswa_id));
     if (params?.id_perusahaan)
       query.append("id_perusahaan", String(params.id_perusahaan));
     if (params?.id_guru) query.append("id_guru", String(params.id_guru));
-    if (params?.id_tahun_ajaran)
-      query.append("id_tahun_ajaran", String(params.id_tahun_ajaran));
+    if (params?.tahun_ajaran_id || params?.id_tahun_ajaran)
+      query.append(
+        "tahun_ajaran_id",
+        String(params.tahun_ajaran_id || params.id_tahun_ajaran),
+      );
+    if (params?.id_periode_pkl)
+      query.append("id_periode_pkl", String(params.id_periode_pkl));
+    if (params?.search?.trim()) query.append("search", params.search.trim());
 
     const { data } = await apiFetch<PaginatedResponse<Penempatan>>(
       "PlacementService",
@@ -487,15 +504,21 @@ export function useLogbookApi() {
     page?: number;
     limit?: number;
     id_penempatan?: string;
+    siswa_id?: string;
+    guru_id?: string;
     status_persetujuan?: string;
+    search?: string;
   }) {
     const query = new URLSearchParams();
     if (params?.page) query.append("page", String(params.page));
     if (params?.limit) query.append("limit", String(params.limit));
     if (params?.id_penempatan)
       query.append("id_penempatan", String(params.id_penempatan));
+    if (params?.siswa_id) query.append("siswa_id", String(params.siswa_id));
+    if (params?.guru_id) query.append("guru_id", String(params.guru_id));
     if (params?.status_persetujuan)
       query.append("status_persetujuan", params.status_persetujuan);
+    if (params?.search?.trim()) query.append("search", params.search.trim());
 
     const { data } = await apiFetch<PaginatedResponse<Logbook>>(
       "PlacementService",
@@ -781,6 +804,7 @@ export function useMonitoringApi() {
     guru_id?: string;
     jurusan_id?: string;
     status_monitoring?: "baik" | "perhatian" | "kritis";
+    search?: string;
   }) {
     const query = new URLSearchParams();
     if (params?.page) query.append("page", String(params.page));
@@ -796,6 +820,7 @@ export function useMonitoringApi() {
       query.append("jurusan_id", String(params.jurusan_id));
     if (params?.status_monitoring)
       query.append("status_monitoring", params.status_monitoring);
+    if (params?.search?.trim()) query.append("search", params.search.trim());
 
     const { data } = await apiFetch<PaginatedResponse<MonitoringSiswa>>(
       "PlacementService",

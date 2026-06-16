@@ -1,5 +1,7 @@
 import { useGuruApi, type Guru } from "~/composables/api/use-academic";
+import { useServerTableControls } from "~/composables/use-server-table-controls";
 import { useSweetAlert } from "~/composables/use-sweet-alert";
+import { normalizeTablePaginationMeta } from "~/utils/table-pagination";
 import MassManagementCard from "~/components/master/MassManagementCard.vue";
 
 interface GuruFilters {
@@ -54,12 +56,32 @@ export function useMasterGuruPage() {
   const selectedGuru = ref<Guru | null>(null);
 
   const guruList = ref<Guru[]>([]);
-  const pagination = ref({ page: 1, limit: 20, total: 0 });
 
   const filters = ref<GuruFilters>({
     search: "",
     kelompok: "Semua Kelompok",
   });
+
+  const tableControls = useServerTableControls({
+    initialPage: 1,
+    initialLimit: 10,
+    initialSearch: "",
+    onChange: async ({ page, limit, search }) => {
+      await fetchData({
+        page,
+        limit,
+        search,
+      });
+    },
+  });
+
+  const pagination = computed(() => ({
+    page: tableControls.page.value,
+    limit: tableControls.limit.value,
+    total: tableControls.total.value,
+    totalPages: tableControls.totalPages.value,
+    range: tableControls.range.value,
+  }));
 
   const kelompokOptions = [
     "Semua Kelompok",
@@ -90,21 +112,28 @@ export function useMasterGuruPage() {
     })),
   );
 
-  async function fetchData() {
+  async function fetchData(override?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+  }) {
     loading.value = true;
     try {
       const result = await getAllGuru({
-        page: pagination.value.page,
-        limit: pagination.value.limit,
-        search: filters.value.search || undefined,
+        page: override?.page ?? tableControls.page.value,
+        limit: override?.limit ?? tableControls.limit.value,
+        search:
+          (override?.search ?? tableControls.debouncedSearch.value)?.trim() || undefined,
         kelompok: filters.value.kelompok || undefined,
       });
 
       if (!result.success || !result.data) return;
 
       guruList.value = Array.isArray(result.data) ? result.data : (result.data as any).data || [];
-      const meta = (result as any).meta || (result as any).pagination;
-      pagination.value.total = meta?.total || 0;
+      const meta = normalizeTablePaginationMeta(result);
+      tableControls.page.value = meta.page;
+      tableControls.limit.value = meta.limit;
+      tableControls.setTotal(meta.total);
     } catch (error) {
       console.error("[MasterGuru] Error fetching:", error);
       await showError("Gagal", "Terjadi kesalahan saat mengambil data guru.");
@@ -209,13 +238,37 @@ export function useMasterGuruPage() {
   }
 
   function changePage(page: number) {
-    pagination.value.page = page;
-    fetchData();
+    tableControls.changePage(page);
+  }
+
+  function changeLimit(limit: number) {
+    tableControls.changeLimit(limit);
+  }
+
+  function updateSearch(value: string) {
+    filters.value.search = value;
+    tableControls.setSearch(value);
   }
 
   onMounted(() => {
-    fetchData();
+    fetchData({
+      page: tableControls.page.value,
+      limit: tableControls.limit.value,
+      search: tableControls.debouncedSearch.value,
+    });
   });
+
+  watch(
+    () => filters.value.kelompok,
+    async () => {
+      tableControls.resetPage();
+      await fetchData({
+        page: tableControls.page.value,
+        limit: tableControls.limit.value,
+        search: tableControls.debouncedSearch.value,
+      });
+    },
+  );
 
   return {
     massCard,
@@ -225,9 +278,11 @@ export function useMasterGuruPage() {
     selectedGuru,
     guruListView,
     pagination,
+    pageSizeOptions: tableControls.pageSizeOptions,
     filters,
     kelompokOptions,
     columns,
+    tableSearch: tableControls.search,
     fetchData,
     handleUpload,
     handleDownloadTemplate,
@@ -236,5 +291,7 @@ export function useMasterGuruPage() {
     viewDetail,
     confirmDelete,
     changePage,
+    changeLimit,
+    updateSearch,
   };
 }

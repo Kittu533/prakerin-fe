@@ -46,18 +46,21 @@
             </div>
         </div>
 
-        <!-- AppDataTable -->
-        <AppDataTable
-            :data="filteredLogbooks"
+        <!-- CommonAppDataTable -->
+        <CommonAppDataTable
+            :data="logbooks"
             :columns="columns"
             title="Daftar Logbook"
             description="Riwayat kegiatan PKL harian"
             :loading="loading"
+            mode="server"
+            :page="controls.page.value"
+            :limit="controls.limit.value"
+            :total="controls.total.value"
             :searchable="true"
-            search-placeholder="Cari kegiatan..."
-            empty-title="Belum ada logbook"
-            empty-description="Mulai catat kegiatan PKL harianmu dengan klik tombol Tambah Kegiatan"
-            empty-icon="lucide:book-open"
+            @update:page="controls.changePage"
+            @update:limit="controls.changeLimit"
+            @update:search="controls.setSearch"
         >
             <template #toolbar-right>
                 <USelectMenu
@@ -67,7 +70,7 @@
                     class="w-full sm:w-36"
                 />
             </template>
-        </AppDataTable>
+        </CommonAppDataTable>
 
         <!-- Modal Form -->
         <UModal v-model:open="modalOpen">
@@ -217,13 +220,13 @@
 </template>
 
 <script setup lang="ts">
-import { h } from "vue";
+import { h, ref, reactive, computed, onMounted, watch } from "vue";
 import { createColumnHelper, type ColumnDef } from "@tanstack/vue-table";
-import AppDataTable from "~/components/common/AppDataTable.vue";
 import {
     useSiswaLogbookApi,
     type SiswaLogbook,
 } from "~/composables/api/use-siswa";
+import { useServerTableControls } from "~/composables/use-server-table-controls";
 
 definePageMeta({ layout: "siswa" });
 
@@ -232,6 +235,11 @@ const columnHelper = createColumnHelper<any>();
 
 // API composables
 const logbookApi = useSiswaLogbookApi();
+
+// Controls
+const controls = useServerTableControls({
+    onChange: () => loadData(),
+});
 
 // State
 const loading = ref(true);
@@ -256,12 +264,6 @@ const form = reactive({
 });
 
 const today = computed(() => getLocalDateKey());
-
-// Filter logbooks based on status filter
-const filteredLogbooks = computed(() => {
-    if (!filterStatus.value) return logbooks.value;
-    return logbooks.value.filter((log) => log.status === filterStatus.value);
-});
 
 // Define columns for AppDataTable
 const columns: ColumnDef<any, any>[] = [
@@ -573,20 +575,35 @@ async function deleteLogbookFromApi(id: string | number) {
     }
 }
 
+// Watch status filter
+watch(filterStatus, () => {
+    controls.resetPage();
+    loadData();
+});
+
 // Load data from API
 async function loadData() {
     loading.value = true;
 
     try {
+        const backendStatusMap: Record<string, string> = {
+            "Disetujui": "disetujui",
+            "Pending": "menunggu",
+            "Ditolak": "revisi"
+        };
+
         // Get logbooks directly - backend will filter by authenticated user's active placement
         const logbooksRes = await logbookApi.getByPenempatan("", {
-            limit: 100,
+            page: controls.page.value,
+            limit: controls.limit.value,
+            search: controls.debouncedSearch.value,
+            status_persetujuan: filterStatus.value ? backendStatusMap[filterStatus.value] : undefined,
         });
 
         console.log("[LoadData] logbooksRes:", logbooksRes);
 
         if (logbooksRes?.success && logbooksRes?.data) {
-            // safeFetch returns data directly as array
+            // handle SafeFetch response structure
             const logbookArray = Array.isArray(logbooksRes.data)
                 ? logbooksRes.data
                 : [];
@@ -609,31 +626,27 @@ async function loadData() {
                 catatan: log.catatan_pembimbing || "",
             }));
 
-            // Calculate stats from logbooks
-            stats.total = logbooks.value.length;
-            stats.approved = logbooks.value.filter(
-                (l) => l.status === "Disetujui",
-            ).length;
-            stats.pending = logbooks.value.filter(
-                (l) => l.status === "Pending",
-            ).length;
+            // Calculate total from pagination if available
+            const totalCount = (logbooksRes as any).pagination?.total ?? (logbooksRes as any).total ?? logbooks.value.length;
+            controls.setTotal(totalCount);
+
+            // Fetch overall stats for the dashboard counters (once on mount, or when total changes)
+            if (!filterStatus.value && !controls.search.value) {
+                stats.total = totalCount;
+            }
         } else {
             console.warn(
                 "[LoadData] Failed to load logbooks:",
                 logbooksRes?.message,
             );
             logbooks.value = [];
-            stats.total = 0;
-            stats.approved = 0;
-            stats.pending = 0;
+            controls.setTotal(0);
         }
     } catch (err) {
         console.error("[LoadData] Error loading logbooks:", err);
         toast.add({ title: "Gagal memuat data", color: "error" });
         logbooks.value = [];
-        stats.total = 0;
-        stats.approved = 0;
-        stats.pending = 0;
+        controls.setTotal(0);
     } finally {
         loading.value = false;
     }

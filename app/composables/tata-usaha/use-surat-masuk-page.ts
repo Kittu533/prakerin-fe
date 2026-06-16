@@ -1,5 +1,6 @@
 import { useSuratMasuk, type SuratMasuk } from "~/composables/api/use-surat-masuk";
 import { useGuruApi } from "~/composables/api/use-academic";
+import { useServerTableControls } from "~/composables/use-server-table-controls";
 import { useSweetAlert } from "~/composables/use-sweet-alert";
 
 interface SuratMasukFilters {
@@ -46,7 +47,7 @@ function createDefaultForm(): SuratMasukForm {
 export function useSuratMasukPage() {
   const { getAll, create, update, remove, getPdfById } = useSuratMasuk();
   const { getAll: getAllGuru } = useGuruApi();
-  const { showConfirmation, showSuccess } = useSweetAlert();
+  const { showConfirmation, showSuccess, showError } = useSweetAlert();
 
   const loading = ref(false);
   const saving = ref(false);
@@ -57,12 +58,25 @@ export function useSuratMasukPage() {
   const isSearchPanelExpanded = ref(false);
 
   const suratMasuk = ref<SuratMasuk[]>([]);
-  const pagination = ref({ page: 1, limit: 10, total: 0 });
   const filters = ref<SuratMasukFilters>({
     search: "",
     start_date: "",
     end_date: "",
   });
+  const tableControls = useServerTableControls({
+    initialPage: 1,
+    initialLimit: 10,
+    initialSearch: "",
+    onChange: async ({ page, limit, search }) => {
+      await fetchData({ page, limit, search });
+    },
+  });
+  const pagination = computed(() => ({
+    page: tableControls.page.value,
+    limit: tableControls.limit.value,
+    total: tableControls.total.value,
+    totalPages: tableControls.totalPages.value,
+  }));
   const form = ref<SuratMasukForm>(createDefaultForm());
 
   const managementList = ref<Array<{ id: string; name: string; role: string }>>([]);
@@ -126,22 +140,30 @@ export function useSuratMasukPage() {
   }
 
   function resetFilters() {
-    filters.value = {
+    tableControls.setSearch("");
+    filters.value.search = "";
+    filters.value.start_date = "";
+    filters.value.end_date = "";
+    tableControls.resetPage();
+    fetchData({
+      page: tableControls.page.value,
+      limit: tableControls.limit.value,
       search: "",
-      start_date: "",
-      end_date: "",
-    };
-    pagination.value.page = 1;
-    fetchData();
+    });
   }
 
-  async function fetchData() {
+  async function fetchData(override?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+  }) {
     loading.value = true;
     try {
       const result = await getAll({
-        page: pagination.value.page,
-        limit: pagination.value.limit,
-        search: filters.value.search || undefined,
+        page: override?.page ?? tableControls.page.value,
+        limit: override?.limit ?? tableControls.limit.value,
+        search:
+          (override?.search ?? tableControls.debouncedSearch.value)?.trim() || undefined,
         start_date: filters.value.start_date || undefined,
         end_date: filters.value.end_date || undefined,
       });
@@ -151,9 +173,10 @@ export function useSuratMasukPage() {
       }
 
       suratMasuk.value = result.data.data;
-      pagination.value.page = result.data.page;
-      pagination.value.limit = result.data.limit;
-      pagination.value.total = result.data.total;
+      tableControls.page.value = result.data.page;
+      tableControls.limit.value = result.data.limit as any;
+      tableControls.setTotal(result.data.total);
+      filters.value.search = tableControls.search.value;
     } catch (error) {
       console.error("[SuratMasuk] Error fetching:", error);
     } finally {
@@ -293,8 +316,11 @@ export function useSuratMasukPage() {
   }
 
   function changePage(page: number) {
-    pagination.value.page = page;
-    fetchData();
+    tableControls.changePage(page);
+  }
+
+  function changeLimit(limit: number) {
+    tableControls.changeLimit(limit);
   }
 
   function toggleStaff(name: string) {
@@ -429,9 +455,25 @@ export function useSuratMasukPage() {
   }
 
   onMounted(() => {
-    fetchData();
+    fetchData({
+      page: tableControls.page.value,
+      limit: tableControls.limit.value,
+      search: tableControls.debouncedSearch.value,
+    });
     fetchManagementList();
   });
+
+  watch(
+    [() => filters.value.start_date, () => filters.value.end_date],
+    () => {
+      tableControls.resetPage();
+      fetchData({
+        page: tableControls.page.value,
+        limit: tableControls.limit.value,
+        search: tableControls.debouncedSearch.value,
+      });
+    },
+  );
 
   return {
     loading,
@@ -443,6 +485,8 @@ export function useSuratMasukPage() {
     isSearchPanelExpanded,
     suratMasuk,
     pagination,
+    pageSizeOptions: tableControls.pageSizeOptions,
+    tableSearch: tableControls.search,
     filters,
     form,
     managementList,
@@ -459,6 +503,7 @@ export function useSuratMasukPage() {
     saveSurat,
     confirmDelete,
     changePage,
+    changeLimit,
     toggleStaff,
     handleFileChange,
     openGeneratedPdf,

@@ -19,7 +19,7 @@
                         >Cari Data</label
                     >
                     <UInput
-                        v-model="filters.search"
+                        v-model="tableSearch"
                         class="w-full"
                         placeholder="Nama, NIS, atau Kelas..."
                         icon="i-heroicons-magnifying-glass"
@@ -274,44 +274,15 @@
             </UTable>
 
             <!-- Pagination -->
-            <div
-                class="flex items-center justify-between p-4 border-t border-slate-100 bg-slate-50/30"
-            >
-                <p class="text-xs text-slate-500 font-medium">
-                    Showing
-                    {{ (pagination.page - 1) * pagination.limit + 1 }} to
-                    {{
-                        Math.min(
-                            pagination.page * pagination.limit,
-                            pagination.total,
-                        )
-                    }}
-                    of {{ pagination.total }}
-                </p>
-                <div class="flex items-center gap-2">
-                    <UButton
-                        variant="neutral"
-                        size="xs"
-                        :disabled="pagination.page === 1"
-                        class="bg-white border-slate-200 text-slate-600 hover:bg-slate-50 shadow-sm"
-                        @click="changePage(pagination.page - 1)"
-                    >
-                        Previous
-                    </UButton>
-                    <UButton
-                        variant="neutral"
-                        size="xs"
-                        :disabled="
-                            pagination.page * pagination.limit >=
-                            pagination.total
-                        "
-                        class="bg-white border-slate-200 text-slate-600 hover:bg-slate-50 shadow-sm"
-                        @click="changePage(pagination.page + 1)"
-                    >
-                        Next
-                    </UButton>
-                </div>
-            </div>
+            <TablePagination
+                :page="pagination.page"
+                :limit="pagination.limit"
+                :total="pagination.total"
+                :total-pages="pagination.totalPages"
+                :page-size-options="pageSizeOptions"
+                @update:page="changePage"
+                @update:limit="changeLimit"
+            />
         </div>
 
         <!-- Detail Modal -->
@@ -495,11 +466,14 @@
 </template>
 
 <script setup lang="ts">
+import TablePagination from "~/components/common/TablePagination.vue";
 import {
     useKelasApi,
     useSiswaApi,
     type Siswa,
 } from "~/composables/api/use-academic";
+import { useServerTableControls } from "~/composables/use-server-table-controls";
+import { normalizeTablePaginationMeta } from "~/utils/table-pagination";
 import MassManagementCard from "~/components/master/MassManagementCard.vue";
 
 definePageMeta({ layout: "tata-usaha" });
@@ -543,12 +517,32 @@ const jenisKelaminOptions = [
 const ALL_FILTER_VALUE = "__all__";
 
 const siswaList = ref<Siswa[]>([]);
-const pagination = ref({ page: 1, limit: 20, total: 0 });
-
 const filters = ref({
     search: "",
     kelas: ALL_FILTER_VALUE,
     eligibilityStatus: ALL_FILTER_VALUE,
+});
+const tableControls = useServerTableControls({
+    initialPage: 1,
+    initialLimit: 10,
+    initialSearch: "",
+    onChange: async ({ page, limit, search }) => {
+        await fetchData({ page, limit, search });
+    },
+});
+const pagination = computed(() => ({
+    page: tableControls.page.value,
+    limit: tableControls.limit.value,
+    total: tableControls.total.value,
+    totalPages: tableControls.totalPages.value,
+}));
+const pageSizeOptions = tableControls.pageSizeOptions;
+const tableSearch = computed({
+    get: () => tableControls.search.value,
+    set: (value: string) => {
+        tableControls.setSearch(value);
+        filters.value.search = value;
+    },
 });
 
 const kelasOptions = ref<Array<{ label: string; value: string }>>([
@@ -822,16 +816,22 @@ async function fetchKelasOptions() {
     }
 }
 
-async function fetchData() {
+async function fetchData(override?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+}) {
     loading.value = true;
     try {
         const selectedKelas = filters.value.kelas;
         const selectedEligibility = filters.value.eligibilityStatus;
 
         const result = await getAllSiswa({
-            page: pagination.value.page,
-            limit: pagination.value.limit,
-            search: filters.value.search || undefined,
+            page: override?.page ?? tableControls.page.value,
+            limit: override?.limit ?? tableControls.limit.value,
+            search:
+                (override?.search ?? tableControls.debouncedSearch.value)?.trim() ||
+                undefined,
             id_kelas:
                 selectedKelas && selectedKelas !== ALL_FILTER_VALUE
                     ? selectedKelas
@@ -850,8 +850,11 @@ async function fetchData() {
             siswaList.value = Array.isArray(result.data)
                 ? result.data
                 : result.data.data || [];
-            const meta = result.data.meta || result.data.pagination;
-            pagination.value.total = meta?.total || 0;
+            const meta = normalizeTablePaginationMeta(result.data);
+            tableControls.page.value = meta.page;
+            tableControls.limit.value = meta.limit;
+            tableControls.setTotal(meta.total);
+            filters.value.search = tableControls.search.value;
         }
     } catch (err) {
         console.error("[MasterSiswa] Error fetching:", err);
@@ -1029,16 +1032,23 @@ async function saveEditSiswa() {
     }
 }
 
-function changePage(page: number) {
-    pagination.value.page = page;
-    fetchData();
+async function changePage(page: number) {
+    await tableControls.changePage(page);
+}
+
+async function changeLimit(limit: number) {
+    await tableControls.changeLimit(limit);
 }
 
 watch(
     () => [filters.value.kelas, filters.value.eligibilityStatus],
     () => {
-        pagination.value.page = 1;
-        fetchData();
+        tableControls.resetPage();
+        fetchData({
+            page: tableControls.page.value,
+            limit: tableControls.limit.value,
+            search: tableControls.debouncedSearch.value,
+        });
     },
 );
 

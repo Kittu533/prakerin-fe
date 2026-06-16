@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useGuruApi, type Guru } from "~/composables/api/use-academic";
+import { normalizeTablePaginationMeta } from "~/utils/table-pagination";
 import { h } from "vue";
 import type { ColumnDef } from "@tanstack/vue-table";
 
@@ -13,6 +14,8 @@ const loading = ref(true);
 const syncingAccounts = ref(false);
 
 const data = ref<Guru[]>([]);
+const pagination = ref({ page: 1, limit: 10, total: 0, totalPages: 1 });
+const tableSearch = ref("");
 
 const navigateToCreate = () => {
     router.push("/admin/master/teachers/create");
@@ -230,12 +233,27 @@ const columns: ColumnDef<Guru, any>[] = [
     },
 ];
 
-async function fetchData() {
+async function fetchData(override?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+}) {
     loading.value = true;
     try {
-        const response = await guruApi.getAll({ limit: 1000 });
+        const response = await guruApi.getAll({
+            page: override?.page ?? pagination.value.page,
+            limit: override?.limit ?? pagination.value.limit,
+            search: (override?.search ?? tableSearch.value)?.trim() || undefined,
+        });
         if (response.success) {
             data.value = response.data || [];
+            const meta = normalizeTablePaginationMeta(
+                response.pagination || response,
+            );
+            pagination.value.page = meta.page;
+            pagination.value.limit = meta.limit;
+            pagination.value.total = meta.total || response.data?.length || 0;
+            pagination.value.totalPages = meta.totalPages;
         }
     } catch (error) {
         console.error("Failed to fetch guru:", error);
@@ -264,6 +282,23 @@ function confirmDelete(item: Guru) {
         .catch(() => {
             toast.add({ title: "Gagal menonaktifkan guru", color: "error" });
         });
+}
+
+function handleTablePageChange(page: number) {
+    pagination.value.page = page;
+    fetchData({ page });
+}
+
+function handleTableLimitChange(limit: number) {
+    pagination.value.limit = limit;
+    pagination.value.page = 1;
+    fetchData({ page: 1, limit });
+}
+
+function handleTableSearchChange(search: string) {
+    tableSearch.value = search;
+    pagination.value.page = 1;
+    fetchData({ page: 1, search });
 }
 
 onMounted(() => fetchData());
@@ -303,14 +338,22 @@ useHead({ title: "Guru Pembimbing | Admin" });
         </div>
 
         <CommonAppDataTable
+            mode="server"
             :data="data"
             :columns="columns"
             :loading="loading"
+            :page="pagination.page"
+            :limit="pagination.limit"
+            :total="pagination.total"
+            :search="tableSearch"
             title="Daftar Guru"
             description="Kelola data guru pembimbing PKL"
             searchable
             search-placeholder="Cari guru..."
             with-time
+            @update:page="handleTablePageChange"
+            @update:limit="handleTableLimitChange"
+            @update:search="handleTableSearchChange"
         />
     </div>
 </template>

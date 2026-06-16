@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref, onMounted, h, computed } from "vue";
+import { ref, onBeforeUnmount, onMounted, h, computed } from "vue";
 import {
     useMonitoringApi,
     type MonitoringSiswa,
     type MonitoringStats,
 } from "~/composables/api/use-internship";
+import { normalizeTablePaginationMeta } from "~/utils/table-pagination";
 import { createColumnHelper, type ColumnDef } from "@tanstack/vue-table";
 
 definePageMeta({ layout: "admin" });
@@ -13,11 +14,13 @@ const { getSiswaMonitoring, getStats } = useMonitoringApi();
 
 const loading = ref(true);
 const apiError = ref(false);
-const search = ref("");
+const tableSearch = ref("");
 const filterYear = ref("2024/2025");
 const filterJurusan = ref("Semua");
 const filterKelas = ref("Semua");
 const filterStatus = ref("Semua");
+const pagination = ref({ page: 1, limit: 10, total: 0, totalPages: 1 });
+let tableSearchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 const stats = reactive<MonitoringStats>({
     total: 0,
@@ -42,14 +45,12 @@ const columns: ColumnDef<MonitoringSiswa, any>[] = [
             const index = table
                 .getSortedRowModel()
                 .rows.findIndex((r) => r.id === row.id);
-            const pageSize = table.getState().pagination.pageSize;
-            const pageIndex = table.getState().pagination.pageIndex;
             return h(
                 "span",
                 {
                     class: "text-sm text-slate-500 w-6 text-center inline-block",
                 },
-                pageIndex * pageSize + index + 1,
+                (pagination.value.page - 1) * pagination.value.limit + index + 1,
             );
         },
     },
@@ -258,33 +259,39 @@ const columns: ColumnDef<MonitoringSiswa, any>[] = [
     },
 ];
 
-// Computed for local filtering
+// Visible data for the current server-side page
 const filteredData = computed(() => {
     return data.value.filter((d) => {
-        const matchSearch =
-            !search.value ||
-            d.siswa.toLowerCase().includes(search.value.toLowerCase()) ||
-            d.perusahaan.toLowerCase().includes(search.value.toLowerCase());
         const matchJurusan =
             filterJurusan.value === "Semua" ||
             d.jurusan.toLowerCase().includes(filterJurusan.value.toLowerCase());
         const matchKelas =
             filterKelas.value === "Semua" || d.kelas === filterKelas.value;
-        const matchStatus =
-            filterStatus.value === "Semua" ||
-            d.status_monitoring === filterStatus.value.toLowerCase();
-        return matchSearch && matchJurusan && matchKelas && matchStatus;
+        return matchJurusan && matchKelas;
     });
 });
 
-async function fetchData() {
+async function fetchData(override?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+}) {
     loading.value = true;
     apiError.value = false;
 
     try {
         const [statsRes, dataRes] = await Promise.allSettled([
             getStats(),
-            getSiswaMonitoring({ limit: 100, status_penempatan: "aktif" }),
+            getSiswaMonitoring({
+                page: override?.page ?? pagination.value.page,
+                limit: override?.limit ?? pagination.value.limit,
+                status_penempatan: "aktif",
+                status_monitoring:
+                    filterStatus.value === "Semua"
+                        ? undefined
+                        : (filterStatus.value.toLowerCase() as "baik" | "perhatian" | "kritis"),
+                search: (override?.search ?? tableSearch.value)?.trim() || undefined,
+            }),
         ]);
 
         // Process stats
@@ -295,6 +302,13 @@ async function fetchData() {
         // Process data
         if (dataRes.status === "fulfilled" && dataRes.value?.success) {
             data.value = dataRes.value.data;
+            const meta = normalizeTablePaginationMeta(
+                dataRes.value.pagination || (dataRes.value as any).meta || dataRes.value,
+            );
+            pagination.value.page = meta.page;
+            pagination.value.limit = meta.limit;
+            pagination.value.total = meta.total || dataRes.value.data?.length || 0;
+            pagination.value.totalPages = meta.totalPages;
         }
 
         // If both failed, show empty state
@@ -331,8 +345,37 @@ const viewDetail = (item: MonitoringSiswa) => {
     navigateTo(`/admin/monitoring/${item.id_penempatan}`);
 };
 
+const handleTablePageChange = (page: number) => {
+    fetchData({ page, limit: pagination.value.limit, search: tableSearch.value });
+};
+
+const handleTableLimitChange = (limit: number) => {
+    fetchData({ page: 1, limit, search: tableSearch.value });
+};
+
+watch([filterStatus], () => {
+    pagination.value.page = 1;
+    fetchData({
+        page: 1,
+        limit: pagination.value.limit,
+        search: tableSearch.value,
+    });
+});
+
+watch(tableSearch, (search) => {
+    if (tableSearchDebounceTimer) clearTimeout(tableSearchDebounceTimer);
+    tableSearchDebounceTimer = setTimeout(() => {
+        pagination.value.page = 1;
+        fetchData({ page: 1, limit: pagination.value.limit, search });
+    }, 300);
+});
+
 onMounted(() => {
     fetchData();
+});
+
+onBeforeUnmount(() => {
+    if (tableSearchDebounceTimer) clearTimeout(tableSearchDebounceTimer);
 });
 
 useHead({ title: "Monitoring | Admin" });
@@ -388,19 +431,26 @@ useHead({ title: "Monitoring | Admin" });
 
         <!-- Table -->
         <CommonAppDataTable
+            mode="server"
             :data="filteredData"
             :columns="columns"
             :loading="loading"
+            :page="pagination.page"
+            :limit="pagination.limit"
+            :total="pagination.total"
+            :search="tableSearch"
             title="Daftar Siswa"
             description="Pantau progress siswa PKL"
             :searchable="false"
             empty-title="Tidak ada data siswa"
             empty-description="Belum ada siswa yang dipantau"
             empty-icon="lucide:users"
+            @update:page="handleTablePageChange"
+            @update:limit="handleTableLimitChange"
         >
             <template #toolbar-left>
                 <UInput
-                    v-model="search"
+                    v-model="tableSearch"
                     placeholder="Cari siswa atau perusahaan..."
                     class="flex-1"
                 >

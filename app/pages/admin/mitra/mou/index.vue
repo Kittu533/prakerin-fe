@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TablePagination from "~/components/common/TablePagination.vue"
 import { useMitraMouPage } from '../../../../composables/pages/admin/use-mitra-mou-page'
 
 definePageMeta({
@@ -16,7 +17,8 @@ const {
   bidangOptions,
   companyOptions,
   selectedCompany,
-  paginationText,
+  pagination,
+  pageSizeOptions,
   modalTitle,
   submitButtonText,
   dokumenUpload,
@@ -25,6 +27,8 @@ const {
   handleDokumenFileChange,
   handleSave,
   handleKelolaMou,
+  changePage,
+  changeLimit,
   formatDate,
 } = useMitraMouPage()
 </script>
@@ -109,7 +113,7 @@ const {
               <td colspan="7" class="px-6 py-8 text-center text-sm text-slate-500">Memuat data MoU...</td>
             </tr>
             <tr v-for="(item, index) in mouData" :key="item.id" class="hover:bg-slate-50/50 transition-colors group">
-              <td class="px-6 py-6 text-center text-sm font-black text-slate-800">{{ index + 1 }}</td>
+              <td class="px-6 py-6 text-center text-sm font-black text-slate-800">{{ ((pagination.page - 1) * pagination.limit) + index + 1 }}</td>
               <td class="px-6 py-6">
                 <div class="space-y-1">
                   <div class="font-bold text-blue-600 text-sm tracking-tight group-hover:text-blue-700 transition-colors">{{ item.nama }}</div>
@@ -205,13 +209,15 @@ const {
           </tbody>
         </table>
       </div>
-      <div class="px-6 py-4 flex items-center justify-between border-t border-slate-100 bg-slate-50/50">
-        <div class="text-xs text-slate-500 font-medium">{{ paginationText }}</div>
-        <div class="flex gap-2">
-          <button disabled class="px-3 py-1.5 text-[10px] font-bold bg-white border border-slate-200 rounded text-slate-300">Prev</button>
-          <button disabled class="px-3 py-1.5 text-[10px] font-bold bg-white border border-slate-200 rounded text-slate-300">Next</button>
-        </div>
-      </div>
+      <TablePagination
+        :page="pagination.page"
+        :limit="pagination.limit"
+        :total="pagination.total"
+        :total-pages="pagination.totalPages"
+        :page-size-options="pageSizeOptions"
+        @update:page="changePage"
+        @update:limit="changeLimit"
+      />
     </div>
 
     <!-- Modal for adding MoU -->

@@ -9,6 +9,9 @@ const {
   data,
   columns,
   filters,
+  tableSearch,
+  pagination,
+  pageSizeOptions,
   pageTitle,
   pageDescription,
   summaryCards,
@@ -18,6 +21,8 @@ const {
   navigateToCreate,
   toggleArchiveMode,
   refreshData,
+  changePage,
+  changeLimit,
 } = useMasterCompaniesPage();
 </script>
 
@@ -98,7 +103,7 @@ const {
               class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
             />
             <input
-              v-model="filters.search"
+              v-model="tableSearch"
               type="text"
               placeholder="Nama, bidang, alamat, kota, provinsi..."
               class="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-4 text-sm text-slate-700 outline-none transition focus:border-sky-400 focus:ring-4 focus:ring-sky-100"
@@ -163,9 +168,15 @@ const {
     </section>
 
     <CommonAppDataTable
+      mode="server"
       :data="data"
       :columns="columns"
       :loading="loading"
+      :page="pagination.page"
+      :limit="pagination.limit"
+      :total="pagination.total"
+      :search="tableSearch"
+      :page-size-options="pageSizeOptions"
       :searchable="false"
       :with-time="true"
       :title="filters.arsip ? 'Daftar Arsip Perusahaan' : 'Daftar Perusahaan'"
@@ -177,6 +188,8 @@ const {
       :empty-title="emptyTitle"
       :empty-description="emptyDescription"
       empty-icon="lucide:building-2"
+      @update:page="changePage"
+      @update:limit="changeLimit"
     />
   </div>
 </template>

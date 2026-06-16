@@ -100,7 +100,7 @@
                 <div class="space-y-1.5">
                     <label class="text-xs font-bold uppercase tracking-wider text-slate-600">Cari Siswa</label>
                     <UInput
-                        v-model="filters.search"
+                        v-model="tableSearch"
                         placeholder="Nama, NIS, atau perusahaan..."
                         icon="lucide:search"
                         size="lg"
@@ -187,11 +187,11 @@
                 <div class="flex items-center gap-2">
                     <span class="text-xs text-slate-500">Per halaman</span>
                     <USelect
-                        v-model="pagination.limit"
+                        :model-value="pagination.limit"
                         :items="pageSizeOptions"
                         size="xs"
                         class="w-20"
-                        @update:model-value="onPageSizeChange"
+                        @update:model-value="changeLimit"
                     />
                 </div>
             </div>
@@ -301,24 +301,16 @@
             <!-- Pagination -->
             <div
                 v-if="!loading && siswaList.length"
-                class="flex flex-col items-start gap-3 border-t border-slate-100 px-6 py-4 sm:flex-row sm:items-center sm:justify-between"
+                class="border-t border-slate-100"
             >
-                <p class="text-xs text-slate-500">
-                    Menampilkan
-                    <strong>{{ ((pagination.page - 1) * pagination.limit) + 1 }}</strong>
-                    sampai
-                    <strong>{{ Math.min(pagination.page * pagination.limit, pagination.total) }}</strong>
-                    dari
-                    <strong>{{ pagination.total }}</strong>
-                    siswa
-                </p>
-                <UPagination
-                    v-model:page="pagination.page"
-                    :items-per-page="pagination.limit"
+                <TablePagination
+                    :page="pagination.page"
+                    :limit="pagination.limit"
                     :total="pagination.total"
-                    :sibling-count="1"
-                    show-edges
+                    :total-pages="pagination.totalPages"
+                    :page-size-options="pageSizeOptions"
                     @update:page="changePage"
+                    @update:limit="changeLimit"
                 />
             </div>
         </div>
@@ -477,6 +469,7 @@
 </template>
 
 <script setup lang="ts">
+import TablePagination from "~/components/common/TablePagination.vue";
 import {
     useKelasApi,
     useSiswaApi,
@@ -484,6 +477,8 @@ import {
     type Siswa,
 } from "~/composables/api/use-academic";
 import { usePerusahaanApi } from "~/composables/api/use-partner";
+import { useServerTableControls } from "~/composables/use-server-table-controls";
+import { TABLE_PAGE_SIZE_OPTIONS, normalizeTablePaginationMeta } from "~/utils/table-pagination";
 
 definePageMeta({ layout: "tata-usaha" });
 
@@ -494,8 +489,6 @@ const { getAll: getAllPerusahaan } = usePerusahaanApi();
 const toast = useToast();
 
 const ALL = "__all__";
-const SEARCH_DEBOUNCE_MS = 400;
-
 const loading = ref(false);
 const loadingStats = ref(false);
 const exporting = ref(false);
@@ -503,8 +496,6 @@ const showDetailModal = ref(false);
 const selectedSiswa = ref<Siswa | null>(null);
 
 const siswaList = ref<Siswa[]>([]);
-const pagination = ref({ page: 1, limit: 20, total: 0 });
-
 const stats = ref({
     total_siswa_pkl: 0,
     total_perusahaan: 0,
@@ -518,17 +509,32 @@ const filters = ref({
     perusahaan: ALL,
     guru: ALL,
 });
+const tableControls = useServerTableControls({
+    initialPage: 1,
+    initialLimit: 10,
+    initialSearch: "",
+    onChange: async ({ page, limit, search }) => {
+        await fetchData({ page, limit, search });
+    },
+});
+const pagination = computed(() => ({
+    page: tableControls.page.value,
+    limit: tableControls.limit.value,
+    total: tableControls.total.value,
+    totalPages: tableControls.totalPages.value,
+}));
+const pageSizeOptions = TABLE_PAGE_SIZE_OPTIONS;
+const tableSearch = computed({
+    get: () => tableControls.search.value,
+    set: (value: string) => {
+        tableControls.setSearch(value);
+        filters.value.search = value;
+    },
+});
 
 const kelasOptions = ref<Array<{ label: string; value: string }>>([{ label: "Semua kelas", value: ALL }]);
 const guruOptions = ref<Array<{ label: string; value: string }>>([{ label: "Semua pembimbing", value: ALL }]);
 const perusahaanOptions = ref<Array<{ label: string; value: string }>>([{ label: "Semua perusahaan", value: ALL }]);
-
-const pageSizeOptions = [
-    { label: "10", value: 10 },
-    { label: "20", value: 20 },
-    { label: "50", value: 50 },
-    { label: "100", value: 100 },
-];
 
 const columns = [
     { accessorKey: "index", header: "No" },
@@ -763,19 +769,28 @@ async function fetchPerusahaanOptions() {
     }
 }
 
-async function fetchData() {
+async function fetchData(override?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+}) {
     loading.value = true;
     try {
         const result = await getPklStudents({
-            page: pagination.value.page,
-            limit: pagination.value.limit,
+            page: override?.page ?? tableControls.page.value,
+            limit: override?.limit ?? tableControls.limit.value,
             ...buildFilterParams(),
+            search: (override?.search ?? tableControls.debouncedSearch.value)?.trim() || undefined,
         });
 
         if (result?.success) {
             const { rows, meta } = parsePklRows(result);
             siswaList.value = rows;
-            pagination.value.total = Number(meta?.total || rows.length);
+            const normalizedMeta = normalizeTablePaginationMeta(meta || result?.data || {});
+            tableControls.page.value = normalizedMeta.page;
+            tableControls.limit.value = normalizedMeta.limit;
+            tableControls.setTotal(normalizedMeta.total || Number(meta?.total || rows.length));
+            filters.value.search = tableControls.search.value;
         }
     } catch (err) {
         console.error("[SiswaPKL] Error fetching:", err);
@@ -792,43 +807,37 @@ async function fetchData() {
 // =====================
 // Pagination & filters
 // =====================
-function changePage(page: number) {
-    pagination.value.page = page;
-    fetchData();
+async function changePage(page: number) {
+    await tableControls.changePage(page);
 }
 
-function onPageSizeChange() {
-    pagination.value.page = 1;
-    fetchData();
+async function changeLimit(limit: number | string) {
+    await tableControls.changeLimit(Number(limit));
 }
 
 function resetFilters() {
+    tableControls.setSearch("");
     filters.value.search = "";
     filters.value.kelas = ALL;
     filters.value.perusahaan = ALL;
     filters.value.guru = ALL;
-    pagination.value.page = 1;
-    fetchData();
+    tableControls.resetPage();
+    fetchData({
+        page: tableControls.page.value,
+        limit: tableControls.limit.value,
+        search: "",
+    });
 }
-
-// Debounced search
-let searchTimer: ReturnType<typeof setTimeout> | null = null;
-watch(
-    () => filters.value.search,
-    () => {
-        if (searchTimer) clearTimeout(searchTimer);
-        searchTimer = setTimeout(() => {
-            pagination.value.page = 1;
-            fetchData();
-        }, SEARCH_DEBOUNCE_MS);
-    },
-);
 
 watch(
     () => [filters.value.kelas, filters.value.perusahaan, filters.value.guru],
     () => {
-        pagination.value.page = 1;
-        fetchData();
+        tableControls.resetPage();
+        fetchData({
+            page: tableControls.page.value,
+            limit: tableControls.limit.value,
+            search: tableControls.debouncedSearch.value,
+        });
     },
 );
 
