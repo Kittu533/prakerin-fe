@@ -42,7 +42,7 @@
                                 name="lucide:check-circle"
                                 class="w-4 h-4 inline mr-1"
                             />
-                            Sudah Absen • {{ attendance.checkInTime }}
+                            {{ attendance.checkedOut ? `Check-out selesai • ${attendance.checkOutTime}` : `Sudah check-in • ${attendance.checkInTime}` }}
                         </p>
                         <p v-else class="font-semibold mt-1 text-amber-300">
                             <Icon
@@ -61,9 +61,21 @@
                         <Icon name="lucide:map-pin" class="w-4 h-4 mr-1" />
                         Absen Sekarang
                     </UButton>
+                    <UButton
+                        v-else-if="!attendance.checkedOut"
+                        color="neutral"
+                        size="sm"
+                        @click="navigateTo('/siswa/aktivitas-harian')"
+                    >
+                        <Icon name="lucide:log-out" class="w-4 h-4 mr-1" />
+                        Check-out
+                    </UButton>
                     <UBadge v-else color="neutral" variant="subtle">
-                        <Icon name="lucide:check" class="w-3 h-3 mr-1" />
-                        Hadir
+                        <Icon
+                            :name="attendance.checkedOut ? 'lucide:check-check' : 'lucide:clock-3'"
+                            class="w-3 h-3 mr-1"
+                        />
+                        {{ attendance.checkedOut ? "Selesai" : "Menunggu Check-out" }}
                     </UBadge>
                 </div>
             </div>
@@ -540,7 +552,9 @@ const siswa = reactive({
 
 const attendance = reactive({
     checkedIn: false,
+    checkedOut: false,
     checkInTime: "",
+    checkOutTime: "",
 });
 
 const attendanceStats = reactive({
@@ -932,12 +946,21 @@ async function loadDashboardData() {
 
         if (todayAbsensi && todayAbsensi.status_absensi === "hadir") {
             attendance.checkedIn = true;
+            attendance.checkedOut = Boolean(todayAbsensi.waktu_keluar);
             if (todayAbsensi.waktu_masuk) {
                 const wm = todayAbsensi.waktu_masuk;
                 if (typeof wm === "string" && wm.includes("T")) {
                     attendance.checkInTime = formatTime(wm);
                 } else if (typeof wm === "string") {
                     attendance.checkInTime = wm.slice(0, 5);
+                }
+            }
+            if (todayAbsensi.waktu_keluar) {
+                const wk = todayAbsensi.waktu_keluar;
+                if (typeof wk === "string" && wk.includes("T")) {
+                    attendance.checkOutTime = formatTime(wk);
+                } else if (typeof wk === "string") {
+                    attendance.checkOutTime = wk.slice(0, 5);
                 }
             }
         }
@@ -948,7 +971,6 @@ async function loadDashboardData() {
         }
         computeWeeklyAttendance(absensiList);
     } catch (err: any) {
-        console.error("Error loading dashboard:", err);
         toast.add({
             title: "Error",
             description: "Gagal memuat data dashboard",

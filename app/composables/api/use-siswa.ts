@@ -50,9 +50,6 @@ async function safeFetch<T>(
         message: "Success",
       };
     } else {
-      console.warn(
-        `[SafeFetch] Non-2xx status: ${response.status} for ${service} → ${endpoint}`,
-      );
       return {
         success: false,
         data: fallbackData,
@@ -62,7 +59,6 @@ async function safeFetch<T>(
       };
     }
   } catch (error: any) {
-    console.error(`[SafeFetch] Error for ${service} → ${endpoint}:`, error);
     return {
       success: false,
       data: fallbackData,
@@ -301,7 +297,6 @@ export function useSiswaPenempatanApi() {
     const userId = dataStore.userId;
 
     if (!userId) {
-      console.warn("[Penempatan] No user ID found in token");
       return {
         success: false,
         data: undefined,
@@ -317,8 +312,6 @@ export function useSiswaPenempatanApi() {
       true,
     );
 
-    console.log("[Penempatan] API Response:", penempatanRes);
-
     if (penempatanRes.success && penempatanRes.data) {
       // penempatanRes.data is the array from response
       const dataArray = Array.isArray(penempatanRes.data)
@@ -326,7 +319,6 @@ export function useSiswaPenempatanApi() {
         : [penempatanRes.data];
 
       if (dataArray.length > 0) {
-        console.log("[Penempatan] Found penempatan:", dataArray[0]);
         return {
           success: true,
           data: dataArray[0],
@@ -334,9 +326,6 @@ export function useSiswaPenempatanApi() {
         };
       }
     }
-
-    // Tidak ada penempatan aktif
-    console.warn("[Penempatan] No active penempatan found");
     return {
       success: false,
       data: undefined,
@@ -405,6 +394,7 @@ export function useSiswaAbsensiApi() {
     metode_absensi?: "manual" | "gps";
     latitude?: number;
     longitude?: number;
+    foto_absensi?: string;
     keterangan?: string;
   }) {
     return await safeFetch<SiswaAbsensi>(
@@ -420,8 +410,8 @@ export function useSiswaAbsensiApi() {
     id: string | number,
     payload: {
       waktu_keluar?: string;
-      status_absensi?: "hadir" | "izin" | "sakit" | "alpa";
-      foto_absensi?: string;
+      latitude?: number;
+      longitude?: number;
       keterangan?: string;
     },
   ) {
@@ -743,8 +733,6 @@ export function useSiswaDashboardApi() {
         [],
       );
 
-      console.log("[RecentLogbooks] API Response:", response);
-
       // Handle different response formats
       let logbookArray: any[] = [];
       if (response.success) {
@@ -765,8 +753,7 @@ export function useSiswaDashboardApi() {
         data: logbookArray,
         message: response.message,
       };
-    } catch (error) {
-      console.error("[RecentLogbooks] Error:", error);
+    } catch {
       return { success: true, data: [], message: "No logbooks" };
     }
   }
@@ -797,8 +784,6 @@ export function useSiswaDashboardApi() {
         { method: "GET" },
         true,
       );
-
-      console.log("[WeeklyAttendance] API Response:", absensiResponse);
 
       // Handle different response formats
       let attendanceArray: any[] = [];
@@ -848,8 +833,7 @@ export function useSiswaDashboardApi() {
           message: "Success",
         };
       }
-    } catch (error) {
-      console.error("[WeeklyAttendance] Error:", error);
+    } catch {
     }
 
     return {

@@ -479,13 +479,23 @@ export function useGuruApi() {
     return data;
   }
 
-  async function validateAbsensi(idAbsensi: string, keterangan?: string) {
+  async function validateAbsensi(
+    idAbsensi: string,
+    payload?: {
+      keterangan?: string;
+      waktu_keluar?: string;
+    },
+  ) {
     const { data } = await apiFetch<SingleResponse<any>>(
       "PlacementService",
       `/absensi/${idAbsensi}/validate`,
       {
         method: "POST",
-        data: { validasi_guru: true, keterangan },
+        data: {
+          validasi_guru: true,
+          keterangan: payload?.keterangan,
+          waktu_keluar: payload?.waktu_keluar,
+        },
       },
       true,
     );

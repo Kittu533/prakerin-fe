@@ -322,7 +322,7 @@
                         </div>
                         <div v-else class="overflow-hidden rounded-lg border border-slate-200">
                             <div class="overflow-x-auto">
-                                <table class="w-full min-w-[1080px] table-fixed text-left text-sm">
+                                <table class="w-full min-w-[1240px] table-fixed text-left text-sm">
                                     <colgroup>
                                         <col class="w-[170px]" />
                                         <col class="w-[170px]" />
@@ -330,6 +330,7 @@
                                         <col />
                                         <col class="w-[180px]" />
                                         <col class="w-[150px]" />
+                                        <col class="w-[160px]" />
                                     </colgroup>
                                     <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
                                         <tr>
@@ -339,6 +340,7 @@
                                             <th class="px-4 py-3">Logbook</th>
                                             <th class="px-4 py-3">Status</th>
                                             <th class="px-4 py-3">Bukti</th>
+                                            <th class="px-4 py-3">Aksi</th>
                                         </tr>
                                     </thead>
                                     <tbody class="divide-y divide-slate-100">
@@ -473,6 +475,10 @@
                                                         />
                                                     </div>
                                                     <span v-else class="text-xs text-slate-400">Tanpa selfie</span>
+                                                </div>
+                                            </td>
+                                            <td class="px-4 py-4" aria-label="Aksi riwayat harian">
+                                                <div class="flex flex-col items-start gap-2">
                                                     <UButton
                                                         v-if="row.logbook"
                                                         size="xs"

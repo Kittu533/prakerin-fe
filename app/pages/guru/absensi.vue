@@ -136,7 +136,6 @@
 
 <script setup lang="ts">
 import { useGuruApi } from '~/composables/api/use-guru'
-import { useAbsensiApi } from '~/composables/api/use-internship'
 import { useServerTableControls } from '~/composables/use-server-table-controls'
 import { normalizeTablePaginationMeta } from '~/utils/table-pagination'
 import { h, resolveComponent } from 'vue'
@@ -145,11 +144,11 @@ import type { ColumnDef } from '@tanstack/vue-table'
 definePageMeta({ layout: 'guru' })
 
 const guruApi = useGuruApi()
-const { getAll: getAbsensi } = useAbsensiApi()
 
 const toast = useToast()
 const loading = ref(true)
 const loadingAbsensi = ref(false)
+const actionLoading = ref<string | null>(null)
 const filterStatus = ref<string | null>(null)
 const filterDate = ref('')
 const selectedSiswa = ref<any>(null)
@@ -184,6 +183,10 @@ function formatTime(dt: string | null): string {
   } catch {
     return dt
   }
+}
+
+function isValidTimeHHmm(value: string): boolean {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
 }
 
 function formatStatus(raw: string): string {
@@ -242,6 +245,15 @@ const attendanceColumns: ColumnDef<any, any>[] = [
     header: 'Check Out',
   },
   {
+    accessorKey: 'checkoutStatus',
+    header: 'Status Checkout',
+    cell: ({ row }) => h(resolveComponent('UBadge'), {
+      color: row.original.needsManualClose ? 'warning' : row.original.checkoutStatus === '-' ? 'neutral' : 'success',
+      variant: 'subtle',
+      size: 'xs'
+    }, () => row.original.checkoutStatus),
+  },
+  {
     accessorKey: 'durasi',
     header: 'Durasi',
   },
@@ -258,6 +270,23 @@ const attendanceColumns: ColumnDef<any, any>[] = [
     accessorKey: 'keterangan',
     header: 'Keterangan',
   },
+  {
+    id: 'aksi',
+    header: 'Aksi',
+    cell: ({ row }) => {
+      if (!row.original.needsManualClose) {
+        return h('span', { class: 'text-xs text-slate-400' }, '-')
+      }
+
+      return h(resolveComponent('UButton'), {
+        size: 'xs',
+        color: 'warning',
+        variant: 'soft',
+        loading: actionLoading.value === row.original.id,
+        onClick: () => closeAttendanceManually(row.original),
+      }, () => 'Tutup Manual')
+    },
+  },
 ]
 
 const selectSiswa = async (siswa: any) => {
@@ -271,14 +300,16 @@ const fetchAbsensi = async () => {
   loadingAbsensi.value = true
 
   try {
-    const res = await getAbsensi({
-      id_penempatan: selectedSiswa.value.id_penempatan,
+    const res = await guruApi.getAbsensiByPenempatan(
+      selectedSiswa.value.id_penempatan,
+      {
       page: attendanceControls.page.value,
       limit: attendanceControls.limit.value,
-      status: filterStatus.value?.toLowerCase() || undefined,
-      tanggal_mulai: filterDate.value || undefined,
-      tanggal_selesai: filterDate.value || undefined
-    })
+      status_absensi: filterStatus.value?.toLowerCase() || undefined,
+      start_date: filterDate.value || undefined,
+      end_date: filterDate.value || undefined
+      }
+    )
 
     if (res?.data) {
       absensiData.value = res.data.map((a: any) => ({
@@ -286,10 +317,16 @@ const fetchAbsensi = async () => {
         tanggal: new Date(a.tanggal).toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }),
         checkIn: formatTime(a.jam_masuk || a.waktu_masuk),
         checkOut: formatTime(a.jam_keluar || a.waktu_keluar),
+        checkoutStatus: !['hadir'].includes((a.status_absensi || a.status || '').toLowerCase())
+          ? '-'
+          : (a.jam_keluar || a.waktu_keluar)
+            ? (String(a.catatan_validasi || '').includes('Checkout ditutup manual oleh guru') ? 'Ditutup guru' : 'Selesai')
+            : 'Belum checkout',
         durasi: (a.jam_masuk || a.waktu_masuk) && (a.jam_keluar || a.waktu_keluar) ? calculateDuration(a.jam_masuk || a.waktu_masuk, a.jam_keluar || a.waktu_keluar) : '-',
         status: formatStatus(a.status_absensi || a.status),
         statusRaw: a.status_absensi || a.status,
-        keterangan: a.keterangan || ''
+        keterangan: a.keterangan || '',
+        needsManualClose: (a.status_absensi || a.status) === 'hadir' && !(a.jam_keluar || a.waktu_keluar),
       }))
 
       const meta = normalizeTablePaginationMeta(res.pagination || res.meta || res)
@@ -319,7 +356,7 @@ async function fetchStudentStats(id_penempatan: string) {
       
       // If so, we might need another way or just use the current page's data for breakdown (less accurate)
       // Let's try to get all absensi for stats
-      const allRes = await getAbsensi({ id_penempatan, limit: 1000 })
+      const allRes = await guruApi.getAbsensiByPenempatan(id_penempatan, { limit: 1000 })
       if (allRes?.data) {
         const counts = { hadir: 0, izin: 0, sakit: 0, alpa: 0 }
         for (const a of allRes.data) {
@@ -338,6 +375,39 @@ async function fetchStudentStats(id_penempatan: string) {
     }
   } catch (e) {
     console.warn('Failed to fetch student stats:', e)
+  }
+}
+
+async function closeAttendanceManually(row: any) {
+  if (typeof window === 'undefined') return
+
+  const waktuKeluar = window.prompt('Masukkan jam keluar (HH:mm)', '17:00')
+  if (!waktuKeluar) return
+
+  if (!isValidTimeHHmm(waktuKeluar)) {
+    toast.add({ title: 'Format jam keluar harus HH:mm', color: 'warning' })
+    return
+  }
+
+  actionLoading.value = row.id
+  try {
+    const res = await guruApi.validateAbsensi(row.id, {
+      waktu_keluar: waktuKeluar,
+      keterangan: 'Checkout ditutup manual oleh guru',
+    })
+
+    if (!res?.success) {
+      toast.add({ title: res?.message || 'Gagal menutup absensi manual', color: 'error' })
+      return
+    }
+
+    toast.add({ title: 'Absensi berhasil ditutup manual', color: 'success' })
+    await fetchAbsensi()
+  } catch (error) {
+    console.warn('Failed to close attendance manually:', error)
+    toast.add({ title: 'Gagal menutup absensi manual', color: 'error' })
+  } finally {
+    actionLoading.value = null
   }
 }
 
