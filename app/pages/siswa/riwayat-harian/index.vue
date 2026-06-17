@@ -57,6 +57,129 @@
       </template>
     </CommonAppDataTable>
 
+    <!-- Daily Detail Modal -->
+    <UModal
+      :open="Boolean(selectedDetailRow)"
+      class="max-w-4xl"
+      @update:open="(open) => { if (!open) selectedDetailRow = null }"
+    >
+      <template #content>
+        <UCard>
+          <template #header>
+            <div class="flex items-start justify-between gap-4">
+              <div>
+                <h3 class="font-semibold text-slate-900">Detail Riwayat Harian</h3>
+                <p class="mt-0.5 text-sm text-slate-500">{{ selectedDetailRow?.dateLabel }}</p>
+              </div>
+              <UButton variant="ghost" color="neutral" size="sm" @click="selectedDetailRow = null">
+                <Icon name="lucide:x" class="h-4 w-4" />
+              </UButton>
+            </div>
+          </template>
+
+          <div v-if="selectedDetailRow" class="space-y-5">
+            <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+              <div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <p class="text-xs font-medium text-slate-500">Status Absensi</p>
+                <p class="mt-1 font-semibold text-slate-900">{{ getAttendanceMeta(selectedDetailRow.absensi).label }}</p>
+              </div>
+              <div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <p class="text-xs font-medium text-slate-500">Waktu Masuk</p>
+                <p class="mt-1 font-semibold text-slate-900">{{ formatAttendanceTime(selectedDetailRow.absensi?.waktu_masuk) }}</p>
+              </div>
+              <div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <p class="text-xs font-medium text-slate-500">Waktu Keluar</p>
+                <p class="mt-1 font-semibold text-slate-900">{{ formatAttendanceTime(selectedDetailRow.absensi?.waktu_keluar) }}</p>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <section class="space-y-3">
+                <div>
+                  <h4 class="text-sm font-semibold text-slate-900">Logbook</h4>
+                  <p class="text-xs text-slate-500">Isi kegiatan harian siswa</p>
+                </div>
+
+                <div v-if="selectedDetailRow.logbook" class="rounded-lg border border-slate-200 p-4">
+                  <div class="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p class="font-semibold text-slate-900">{{ selectedDetailRow.logbook.judul_kegiatan }}</p>
+                      <p class="mt-1 text-xs text-slate-500">Status: {{ getLogbookStatusLabel(selectedDetailRow.logbook.status_persetujuan) }}</p>
+                    </div>
+                    <span :class="getLogbookStatusClass(selectedDetailRow.logbook.status_persetujuan)">
+                      {{ getLogbookStatusLabel(selectedDetailRow.logbook.status_persetujuan) }}
+                    </span>
+                  </div>
+                  <p class="mt-3 whitespace-pre-line text-sm leading-6 text-slate-700">{{ selectedDetailRow.logbook.isi_kegiatan }}</p>
+                  <div v-if="selectedDetailRow.logbook.foto_kegiatan" class="mt-4">
+                    <p class="mb-2 text-xs font-medium text-slate-500">Foto kegiatan</p>
+                    <img
+                      :src="toSameOriginApiUrl(buildStoredFileUrl(selectedDetailRow.logbook.foto_kegiatan))"
+                      class="max-h-64 w-full rounded-lg border border-slate-200 object-contain"
+                      alt="Foto kegiatan logbook"
+                    />
+                  </div>
+                </div>
+
+                <div v-else class="rounded-lg border border-dashed border-slate-300 p-4 text-sm text-slate-500">
+                  Logbook belum diisi untuk tanggal ini.
+                </div>
+              </section>
+
+              <section class="space-y-3">
+                <div>
+                  <h4 class="text-sm font-semibold text-slate-900">Bukti Absensi</h4>
+                  <p class="text-xs text-slate-500">Selfie, lokasi, dan keterangan</p>
+                </div>
+
+                <div class="rounded-lg border border-slate-200 p-4">
+                  <div v-if="selectedDetailRow.absensi?.foto_absensi" class="space-y-3">
+                    <UButton color="primary" variant="soft" size="sm" @click="openSelfie(selectedDetailRow)">
+                      <Icon name="lucide:image" class="mr-1.5 h-4 w-4" />
+                      Lihat Selfie
+                    </UButton>
+                    <p class="text-xs text-slate-500">ID Absensi: {{ selectedDetailRow.absensi.id_absensi }}</p>
+                  </div>
+                  <p v-else class="text-sm text-slate-500">Selfie belum tersedia.</p>
+
+                  <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div class="rounded-lg bg-slate-50 p-3">
+                      <p class="text-xs font-medium text-slate-500">Lokasi masuk</p>
+                      <p class="mt-1 text-sm text-slate-700">{{ formatCoords(selectedDetailRow.absensi?.latitude_masuk, selectedDetailRow.absensi?.longitude_masuk) }}</p>
+                    </div>
+                    <div class="rounded-lg bg-slate-50 p-3">
+                      <p class="text-xs font-medium text-slate-500">Lokasi keluar</p>
+                      <p class="mt-1 text-sm text-slate-700">{{ formatCoords(selectedDetailRow.absensi?.latitude_keluar, selectedDetailRow.absensi?.longitude_keluar) }}</p>
+                    </div>
+                  </div>
+
+                  <div class="mt-4">
+                    <p class="text-xs font-medium text-slate-500">Keterangan absensi</p>
+                    <p class="mt-1 whitespace-pre-line text-sm text-slate-700">{{ selectedDetailRow.absensi?.keterangan || '-' }}</p>
+                  </div>
+
+                  <div v-if="selectedDetailRow.absensi?.koreksi?.length" class="mt-4">
+                    <p class="text-xs font-medium text-slate-500">Riwayat koreksi</p>
+                    <div class="mt-2 space-y-2">
+                      <div
+                        v-for="correction in selectedDetailRow.absensi.koreksi"
+                        :key="correction.id_koreksi"
+                        class="rounded-lg bg-slate-50 p-3 text-sm"
+                      >
+                        <p class="font-medium text-slate-800">{{ correction.requested_status }} - {{ correction.status_persetujuan }}</p>
+                        <p class="mt-1 text-slate-600">{{ correction.alasan }}</p>
+                        <p v-if="correction.catatan_reviewer" class="mt-1 text-xs text-slate-500">Catatan: {{ correction.catatan_reviewer }}</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+        </UCard>
+      </template>
+    </UModal>
+
     <!-- Selfie Viewer Modal -->
     <UModal
       :open="Boolean(selectedSelfieUrl)"
@@ -131,10 +254,11 @@
 </template>
 
 <script setup lang="ts">
-import { h, ref, reactive, computed, onMounted, watch } from 'vue'
+import { h, ref, reactive, computed, onMounted } from 'vue'
 import { createColumnHelper, type ColumnDef } from '@tanstack/vue-table'
 import { useSiswaAbsensiApi, type SiswaAbsensi, useSiswaLogbookApi, type SiswaLogbook } from '~/composables/api/use-siswa'
 import { useDataStore } from '~/stores/data-store'
+import { buildStoredFileUrl } from '~/utils/stored-file'
 
 definePageMeta({ layout: 'siswa' })
 
@@ -160,10 +284,9 @@ const search = ref('')
 const statusFilter = ref('')
 const pageSize = ref(10)
 
+const selectedDetailRow = ref<DailyRow | null>(null)
 const selectedSelfieUrl = ref('')
 const openingSelfieId = ref('')
-const selfieUrls = ref<Record<string, string>>({})
-const selfieObjectUrls = new Set<string>()
 const correctionTarget = ref<DailyRow | null>(null)
 const correctionForm = reactive({
   requested_status: 'izin' as 'izin' | 'sakit',
@@ -207,6 +330,53 @@ const filteredRows = computed(() => {
   })
 })
 
+function getAttendanceMeta(absensi?: SiswaAbsensi | null) {
+  const status = absensi?.status_absensi
+  if (status === 'hadir') return { label: 'Hadir', class: 'bg-emerald-100 text-emerald-800' }
+  if (status === 'sakit') return { label: 'Sakit', class: 'bg-blue-100 text-blue-800' }
+  if (status === 'izin') return { label: 'Izin', class: 'bg-amber-100 text-amber-800' }
+  if (status === 'alpa' || status === 'alpha') return { label: 'Alpa', class: 'bg-red-100 text-red-800' }
+  return { label: 'Belum absen', class: 'bg-slate-100 text-slate-600' }
+}
+
+function getCompletionClass(color: DailyRow['completionColor']) {
+  const classes: Record<DailyRow['completionColor'], string> = {
+    success: 'bg-emerald-100 text-emerald-800',
+    warning: 'bg-amber-100 text-amber-800',
+    error: 'bg-red-100 text-red-800',
+    primary: 'bg-sky-100 text-sky-800',
+  }
+  return classes[color]
+}
+
+function getLogbookStatusLabel(status?: SiswaLogbook['status_persetujuan']) {
+  if (status === 'disetujui') return 'Disetujui'
+  if (status === 'revisi') return 'Revisi'
+  return 'Menunggu'
+}
+
+function getLogbookStatusClass(status?: SiswaLogbook['status_persetujuan']) {
+  if (status === 'disetujui') return 'inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800'
+  if (status === 'revisi') return 'inline-flex rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-medium text-red-800'
+  return 'inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800'
+}
+
+function formatAttendanceTime(value?: string | null) {
+  if (!value) return '-'
+  return value.includes('T') ? formatTime(value) : value.slice(0, 5)
+}
+
+function formatCoords(latitude?: number | null, longitude?: number | null) {
+  const lat = Number(latitude)
+  const lng = Number(longitude)
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return '-'
+  return `${lat.toFixed(6)}, ${lng.toFixed(6)}`
+}
+
+function isLongLogbook(logbook?: SiswaLogbook | null) {
+  return Boolean(logbook && `${logbook.judul_kegiatan} ${logbook.isi_kegiatan}`.length > 120)
+}
+
 const columns: ColumnDef<DailyRow, any>[] = [
   columnHelper.accessor('dateKey', {
     header: 'Tanggal',
@@ -220,14 +390,12 @@ const columns: ColumnDef<DailyRow, any>[] = [
     cell: (info) => {
       const absensi = info.getValue()
       if (!absensi) return h('p', { class: 'text-xs text-slate-400' }, 'Tidak ada absensi')
+      const status = getAttendanceMeta(absensi)
       
-      const status = absensi.status_absensi
-      const color = status === 'hadir' ? 'success' : status === 'alpa' ? 'error' : 'warning'
-      const label = status === 'hadir' ? 'Hadir' : status === 'sakit' ? 'Sakit' : status === 'izin' ? 'Izin' : 'Alpa'
-      
-      return h('div', [
-        h('span', { class: `inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-${color}-100 text-${color}-800` }, label),
-        absensi.keterangan ? h('p', { class: 'mt-1.5 text-xs text-slate-500 line-clamp-2 italic' }, `"${absensi.keterangan}"`) : null
+      return h('div', { class: 'min-w-36' }, [
+        h('span', { class: `inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${status.class}` }, status.label),
+        h('p', { class: 'mt-1 text-xs text-slate-500' }, `Masuk: ${formatAttendanceTime(absensi.waktu_masuk)}`),
+        absensi.waktu_keluar ? h('p', { class: 'text-xs text-slate-500' }, `Keluar: ${formatAttendanceTime(absensi.waktu_keluar)}`) : null
       ])
     }
   }),
@@ -236,9 +404,35 @@ const columns: ColumnDef<DailyRow, any>[] = [
     cell: (info) => {
       const logbook = info.getValue()
       if (!logbook) return h('p', { class: 'text-xs text-slate-400 italic' }, 'Belum mengisi logbook')
-      return h('div', [
-        h('p', { class: 'font-medium text-slate-900 line-clamp-1' }, logbook.judul_kegiatan),
-        h('p', { class: 'mt-1 text-xs text-slate-500 line-clamp-2' }, logbook.isi_kegiatan)
+      return h('div', { class: 'max-w-md whitespace-normal' }, [
+        h('p', { class: 'line-clamp-1 font-medium text-slate-900' }, logbook.judul_kegiatan),
+        h('p', { class: 'mt-1 line-clamp-2 text-xs leading-5 text-slate-500' }, logbook.isi_kegiatan),
+        isLongLogbook(logbook)
+          ? h('button', {
+            type: 'button',
+            class: 'mt-1 text-xs font-medium text-sky-600 hover:text-sky-700',
+            onClick: () => { selectedDetailRow.value = info.row.original },
+          }, 'Lihat selengkapnya')
+          : null
+      ])
+    }
+  }),
+  columnHelper.display({
+    id: 'bukti',
+    header: 'Bukti',
+    cell: (info) => {
+      const { absensi, logbook } = info.row.original
+      return h('div', { class: 'min-w-32 space-y-1 text-xs' }, [
+        absensi?.foto_absensi
+          ? h('button', {
+            type: 'button',
+            class: 'inline-flex items-center rounded-md bg-indigo-50 px-2 py-1 font-medium text-indigo-700 hover:bg-indigo-100',
+            onClick: () => openSelfie(info.row.original),
+          }, 'Selfie')
+          : h('span', { class: 'text-slate-400' }, 'Selfie -'),
+        logbook?.foto_kegiatan
+          ? h('p', { class: 'font-medium text-slate-600' }, 'Foto kegiatan ada')
+          : h('p', { class: 'text-slate-400' }, 'Foto kegiatan -')
       ])
     }
   }),
@@ -246,14 +440,30 @@ const columns: ColumnDef<DailyRow, any>[] = [
     header: 'Status',
     cell: (info) => {
       const color = info.row.original.completionColor
-      return h('span', { class: `inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-${color}-100 text-${color}-800` }, info.getValue())
+      return h('span', { class: `inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${getCompletionClass(color)}` }, info.getValue())
     }
+  }),
+  columnHelper.display({
+    id: 'actions',
+    header: 'Aksi',
+    cell: (info) => h('div', { class: 'flex min-w-28 flex-wrap gap-2' }, [
+      h('button', {
+        type: 'button',
+        class: 'rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50',
+        onClick: () => { selectedDetailRow.value = info.row.original },
+      }, 'Lihat'),
+      ['alpa', 'alpha'].includes(info.row.original.absensi?.status_absensi || '')
+        ? h('button', {
+          type: 'button',
+          class: 'rounded-md border border-amber-200 px-2.5 py-1 text-xs font-medium text-amber-700 hover:bg-amber-50',
+          onClick: () => openCorrection(info.row.original),
+        }, 'Koreksi')
+        : null,
+    ])
   })
 ]
 
 function buildRows(absensiList: SiswaAbsensi[], logbookList: SiswaLogbook[]) {
-  revokeSelfieObjectUrls()
-  selfieUrls.value = {}
   const map = new Map<string, { absensi: SiswaAbsensi | null; logbook: SiswaLogbook | null }>()
 
   for (const absensi of absensiList) {
@@ -328,16 +538,29 @@ function toSameOriginApiUrl(value: string) {
   return value
 }
 
-function revokeSelfieObjectUrls() {
-  if (!import.meta.client) return
-  selfieObjectUrls.forEach((url) => URL.revokeObjectURL(url))
-  selfieObjectUrls.clear()
-}
-
 function openCorrection(row: DailyRow) {
   correctionTarget.value = row
   correctionForm.alasan = ''
   correctionForm.requested_status = 'izin'
+}
+
+async function openSelfie(row: DailyRow) {
+  if (!row.absensi?.id_absensi) return
+  openingSelfieId.value = row.absensi.id_absensi
+  try {
+    const response = await absensiApi.getSelfieSignedUrl(row.absensi.id_absensi)
+    if (response.success && response.data?.url) {
+      selectedSelfieUrl.value = response.data.url
+      return
+    }
+    if (row.absensi.foto_absensi) {
+      selectedSelfieUrl.value = buildStoredFileUrl(row.absensi.foto_absensi)
+      return
+    }
+    toast.add({ title: 'Selfie belum tersedia', color: 'warning' })
+  } catch (error: any) {
+    toast.add({ title: 'Gagal membuka selfie', description: error.message, color: 'error' })
+  }
 }
 
 async function submitCorrection() {

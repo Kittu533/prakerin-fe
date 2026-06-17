@@ -131,13 +131,13 @@
           </div>
 
           <div v-if="selfieSource === 'camera'" class="space-y-3">
-            <div class="w-full max-w-xs sm:max-w-sm mx-auto rounded-xl border border-slate-200 bg-slate-50 overflow-hidden aspect-9/16">
+            <div class="w-full max-w-sm sm:max-w-md mx-auto rounded-xl border border-slate-200 bg-black overflow-hidden">
               <video
                 ref="videoRef"
                 autoplay
                 playsinline
                 muted
-                class="w-full h-full object-cover bg-black"
+                class="block h-auto max-h-[70vh] w-full object-contain bg-black"
               />
             </div>
 
@@ -166,7 +166,7 @@
           />
 
           <div v-if="selfiePreview" class="rounded-xl border border-slate-200 p-3">
-            <img :src="selfiePreview" class="w-full max-w-xs sm:max-w-sm mx-auto rounded-lg aspect-9/16 object-cover" alt="Preview selfie" />
+            <img :src="selfiePreview" class="w-full max-w-sm sm:max-w-md mx-auto rounded-lg object-contain" alt="Preview selfie" />
           </div>
 
           <label class="flex items-center gap-2 text-sm text-slate-700">
@@ -686,8 +686,8 @@ const validateAndSetSelfieFile = (file: File) => {
     const width = img.naturalWidth
     const height = img.naturalHeight
 
-    if (width < 480 || height < 640) {
-      toast.add({ title: 'Resolusi selfie minimal 480x640', color: 'warning' })
+    if (Math.min(width, height) < 480) {
+      toast.add({ title: 'Resolusi selfie minimal 480px pada sisi terpendek', color: 'warning' })
       URL.revokeObjectURL(objectUrl)
       return
     }
@@ -711,26 +711,11 @@ const captureFromCamera = async () => {
 
   const video = videoRef.value
   const canvas = document.createElement('canvas')
-  const targetRatio = 9 / 16
   const sourceWidth = video.videoWidth
   const sourceHeight = video.videoHeight
-  const sourceRatio = sourceWidth / sourceHeight
 
-  let cropWidth = sourceWidth
-  let cropHeight = sourceHeight
-  let cropX = 0
-  let cropY = 0
-
-  if (sourceRatio > targetRatio) {
-    cropWidth = sourceHeight * targetRatio
-    cropX = (sourceWidth - cropWidth) / 2
-  } else if (sourceRatio < targetRatio) {
-    cropHeight = sourceWidth / targetRatio
-    cropY = (sourceHeight - cropHeight) / 2
-  }
-
-  canvas.width = 1080
-  canvas.height = 1920
+  canvas.width = sourceWidth || 1280
+  canvas.height = sourceHeight || 720
   const ctx = canvas.getContext('2d')
 
   if (!ctx) {
@@ -738,7 +723,7 @@ const captureFromCamera = async () => {
     return
   }
 
-  ctx.drawImage(video, cropX, cropY, cropWidth, cropHeight, 0, 0, canvas.width, canvas.height)
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9))
 
   if (!blob) {
