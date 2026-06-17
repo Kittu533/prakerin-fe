@@ -223,7 +223,6 @@ const expandedMenus = ref<string[]>([]);
 const pageTitle = computed(() => {
     const titles: Record<string, string> = {
         "/tata-usaha": "Dashboard",
-        "/tata-usaha/users": "Kelola Akun",
         "/tata-usaha/surat-masuk": "Surat Masuk",
         "/tata-usaha/surat-keluar": "Surat Keluar",
         "/tata-usaha/disposisi": "Disposisi",
@@ -255,7 +254,6 @@ interface MenuItem {
 
 const menuItems: MenuItem[] = [
     { to: "/tata-usaha", icon: "lucide:layout-dashboard", label: "Dashboard" },
-    { to: "/tata-usaha/users", icon: "lucide:user-cog", label: "Kelola Akun" },
     {
         icon: "lucide:mail",
         label: "Admin Surat",

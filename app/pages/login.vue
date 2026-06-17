@@ -63,7 +63,7 @@
                 for="identifier"
                 class="text-sm font-semibold text-slate-700 dark:text-slate-300"
               >
-                Email / NIS / NIP
+               NIS / NIP
               </label>
               <div class="relative group">
                 <div
@@ -96,12 +96,12 @@
                 >
                   Kata Sandi
                 </label>
-                <a
+                <!-- <a
                   href="#"
                   class="text-xs font-semibold text-sky-500 hover:text-sky-600 dark:hover:text-sky-400 transition-colors"
                 >
                   Lupa kata sandi?
-                </a>
+                </a> -->
               </div>
               <div class="relative group">
                 <div
@@ -137,7 +137,7 @@
               </div>
             </div>
 
-            <!-- Ingat Saya -->
+            <!-- Ingat Saya
             <div class="flex items-center gap-2.5">
               <input
                 id="remember"
@@ -151,7 +151,7 @@
               >
                 Ingat saya
               </label>
-            </div>
+            </div> -->
 
             <!-- Tombol Masuk -->
             <button

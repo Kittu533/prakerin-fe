@@ -5,6 +5,7 @@ import { useSiswaApi, type Siswa } from "~/composables/api/use-academic";
 import { useGuruApi } from "~/composables/api/use-guru";
 import { useServerTableControls } from "~/composables/use-server-table-controls";
 import { useSweetAlert } from "~/composables/use-sweet-alert";
+import { useDataStore } from "~/stores/data-store";
 import { buildStoredFileUrl, normalizeStoredFileRef, resolveStoredFileUrl } from "~/utils/stored-file";
 import { normalizeTablePaginationMeta } from "~/utils/table-pagination";
 
@@ -76,6 +77,7 @@ export function useSuratKesiswaanPage() {
   const { getAll: getAllSiswa } = useSiswaApi();
   const { getAllGuru } = useGuruApi();
   const { showConfirmation, showSuccess, showLoading, closeLoading, showWarning } = useSweetAlert();
+  const dataStore = useDataStore();
   const loading = ref(false);
   const loadingSiswa = ref(false);
   const loadingSuratMasuk = ref(false);
@@ -380,12 +382,28 @@ export function useSuratKesiswaanPage() {
     return Boolean(getGeneratedFilePath(surat, extension));
   }
 
-  async function isFileAccessible(url: string): Promise<boolean> {
+  function getFileRequestHeaders(): HeadersInit {
+    const token = import.meta.client
+      ? dataStore.token || useCookie<string | null>("token").value
+      : null;
+
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  }
+
+  async function fetchStoredFileBlob(url: string): Promise<Blob | null> {
     try {
-      const response = await fetch(url, { method: "HEAD" });
-      return response.ok;
+      const response = await fetch(url, {
+        cache: "no-store",
+        headers: getFileRequestHeaders(),
+      });
+
+      if (!response.ok) {
+        return null;
+      }
+
+      return await response.blob();
     } catch {
-      return false;
+      return null;
     }
   }
 
@@ -400,20 +418,21 @@ export function useSuratKesiswaanPage() {
     const downloadUrl =
       resolveStoredFileUrl(surat as unknown as Record<string, unknown>, `file_surat_${extension}`, downloadField) ||
       buildStoredFileUrl(path);
-    const available = await isFileAccessible(downloadUrl);
-    if (!available) {
+    const blob = await fetchStoredFileBlob(downloadUrl);
+    if (!blob) {
       await showWarning("Berkas tidak ditemukan", `File ${extension.toUpperCase()} belum tersedia di server.`);
       return;
     }
 
+    const objectUrl = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.href = downloadUrl;
-    link.target = "_blank";
+    link.href = objectUrl;
     link.rel = "noopener";
     link.download = `${(surat.nomor_surat || "surat-kesiswaan").replace(/[^a-zA-Z0-9-_]+/g, "_")}.${extension}`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(objectUrl);
   }
 
   function blurActiveElement() {

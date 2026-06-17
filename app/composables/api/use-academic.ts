@@ -67,12 +67,20 @@ export interface Siswa {
   jenis_kelamin?: string;
   tempat_lahir?: string;
   tanggal_lahir?: string;
+  agama?: string;
   alamat?: string;
   no_hp?: string;
   email?: string;
   foto?: string;
+  nama_ayah?: string;
+  nama_ibu?: string;
+  pekerjaan_ortu?: string;
+  no_hp_ortu?: string;
   id_kelas: string;
   status_siswa?: "aktif" | "lulus" | "pindah" | "dikeluarkan";
+  tahun_masuk?: number;
+  tahun_lulus?: number;
+  keterangan?: string;
   kelas?: {
     id_kelas: string;
     nama_kelas: string;
@@ -349,6 +357,7 @@ export function useSiswaApi() {
                 ]),
                 tempat_lahir: findValue(["tempat lahir", "tempat_lahir"]),
                 tanggal_lahir: findValue(["tanggal lahir", "tanggal_lahir"]),
+                agama: findValue(["agama"]),
                 alamat: findValue(["alamat"]),
                 no_hp: findValue([
                   "whats app siswa",
@@ -357,8 +366,18 @@ export function useSiswaApi() {
                   "no_hp",
                   "telepon",
                 ]),
-                nama_kelas: findValue(["kelas"]),
+                email: findValue(["email", "surel"]),
+                nama_ayah: findValue(["nama_ayah", "nama ayah"]),
+                nama_ibu: findValue(["nama_ibu", "nama ibu"]),
+                pekerjaan_ortu: findValue(["pekerjaan_ortu", "pekerjaan ortu", "pekerjaan orang tua"]),
+                no_hp_ortu: findValue(["no_hp_ortu", "no hp ortu", "whatsapp ortu", "no hp orang tua"]),
+                id_kelas: findValue(["id_kelas", "id kelas"]),
+                nama_kelas: findValue(["nama_kelas", "nama kelas", "kelas"]),
                 tingkat: findValue(["tingkat"]),
+                status_siswa: findValue(["status_siswa", "status siswa"]),
+                tahun_masuk: findValue(["tahun_masuk", "tahun masuk"]),
+                tahun_lulus: findValue(["tahun_lulus", "tahun lulus"]),
+                keterangan: findValue(["keterangan"]),
                 nama_jurusan: findValue([
                   "program keahlian",
                   "program_keahlian",
@@ -420,18 +439,26 @@ export function useSiswaApi() {
 
       const templateData = [
         {
-          NO: 1,
-          TINGKAT: "XI",
-          PROGRAM_KEAHLIAN: "Teknik Komputer dan Jaringan",
-          KELAS: "XI TKJ 1",
-          NIS: "2223001",
-          NISN: "0071234567",
-          "NAMA LENGKAP": "Asep Sunandar",
-          GENDER: "L",
-          "TEMPAT LAHIR": "Bandung",
-          "TANGGAL LAHIR": "2007-05-20",
-          ALAMAT: "Jl. Merdeka No. 123",
-          "WHATS APP SISWA": "081234567890",
+          nis: "2223001",
+          nisn: "0071234567",
+          nama_siswa: "Asep Sunandar",
+          jenis_kelamin: "L",
+          tempat_lahir: "Bandung",
+          tanggal_lahir: "2007-05-20",
+          agama: "ISLAM",
+          alamat: "Jl. Merdeka No. 123",
+          no_hp: "081234567890",
+          email: "asep.sunandar@example.com",
+          nama_ayah: "Bapak Sunandar",
+          nama_ibu: "Ibu Nani",
+          pekerjaan_ortu: "Wiraswasta",
+          no_hp_ortu: "081298765432",
+          id_kelas: "KELAS-2026-2027-XI-TE-1",
+          nama_kelas: "XI TE 1",
+          status_siswa: "aktif",
+          tahun_masuk: 2024,
+          tahun_lulus: "",
+          keterangan: "",
         },
       ];
 

@@ -520,13 +520,6 @@ const quickActions = computed(() => [
         badge: undefined as number | undefined,
     },
     {
-        to: "/tata-usaha/users",
-        label: "Kelola Akun",
-        icon: "lucide:user-cog",
-        iconClass: "bg-sky-50 text-sky-600",
-        badge: undefined as number | undefined,
-    },
-    {
         to: "/tata-usaha/ttd-digital",
         label: "TTD Digital",
         icon: "lucide:signature",

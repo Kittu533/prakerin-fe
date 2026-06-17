@@ -364,15 +364,6 @@ function handleLimitChange(nextLimit: number) {
       />
     </div>
 
-    <p v-if="!loading && data.length > 0" class="text-xs text-gray-600 sm:text-sm">
-      Menampilkan
-      <span class="font-semibold text-gray-900">{{ range.start }}</span>
-      sampai
-      <span class="font-semibold text-gray-900">{{ range.end }}</span>
-      dari
-      <span class="font-semibold text-gray-900">{{ totalItems }}</span>
-      entri
-    </p>
   </section>
 </template>
 

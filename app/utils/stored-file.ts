@@ -1,5 +1,3 @@
-import { useRuntimeConfig } from "#imports";
-
 export function normalizeStoredFileRef(value?: string | null): string | undefined {
   const normalized = String(value || "").trim();
   return normalized.length > 0 ? normalized : undefined;
@@ -10,21 +8,14 @@ export function buildStoredFileUrl(fileRef: string): string {
     return fileRef;
   }
 
-  const config = useRuntimeConfig();
-  const apiUrl = String(config.public.apiUrl || "").replace(/\/+$/, "");
   const cleanedRef = fileRef.replace(/^\/+/, "");
   const isApiDownloadPath = /^api\/files\?/i.test(cleanedRef);
 
-  if (!apiUrl) {
-    return isApiDownloadPath ? `/${cleanedRef}` : `/api/files?ref=${encodeURIComponent(cleanedRef)}`;
-  }
-
   if (isApiDownloadPath) {
-    const baseOrigin = apiUrl.endsWith("/api") ? apiUrl.slice(0, -4) : apiUrl;
-    return `${baseOrigin}/${cleanedRef}`;
+    return `/${cleanedRef}`;
   }
 
-  return `${apiUrl}/files?ref=${encodeURIComponent(cleanedRef)}`;
+  return `/api/files?ref=${encodeURIComponent(cleanedRef)}`;
 }
 
 export function resolveStoredFileUrl(
