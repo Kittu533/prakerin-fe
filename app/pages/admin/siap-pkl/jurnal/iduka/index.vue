@@ -12,6 +12,7 @@ import { useServerTableControls } from "~/composables/use-server-table-controls"
 import TablePagination from "~/components/common/TablePagination.vue";
 import { normalizeTablePaginationMeta } from "~/utils/table-pagination";
 import { buildStoredFileUrl, normalizeStoredFileRef } from "~/utils/stored-file";
+import { useDataStore } from "~/stores/data-store";
 
 definePageMeta({
   layout: "admin",
@@ -244,17 +245,48 @@ function normalizeFilePath(path?: string | null) {
   return normalizeStoredFileRef(path);
 }
 
-function downloadFile(path?: string | null) {
+function getDownloadFileName(path: string) {
+  const cleanedPath = path.split("?")[0] || path;
+  const segments = cleanedPath.split("/");
+  return segments[segments.length - 1] || "download";
+}
+
+async function downloadFile(path?: string | null) {
   const normalizedPath = normalizeFilePath(path);
   if (!normalizedPath) return;
 
-  const link = document.createElement("a");
-  link.href = buildStoredFileUrl(normalizedPath);
-  link.target = "_blank";
-  link.rel = "noopener";
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
+  const token = import.meta.client
+    ? useDataStore().token || useCookie<string | null>("token").value
+    : null;
+  const headers: HeadersInit = token ? { Authorization: `Bearer ${token}` } : {};
+
+  try {
+    const response = await fetch(buildStoredFileUrl(normalizedPath), {
+      cache: "no-store",
+      headers,
+    });
+
+    if (!response.ok) {
+      throw new Error(`Gagal mengunduh file (${response.status})`);
+    }
+
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = getDownloadFileName(normalizedPath);
+    link.rel = "noopener";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(objectUrl);
+  } catch (error: any) {
+    toast.add({
+      title: "Gagal mengunduh file",
+      description: error?.message || "Terjadi kesalahan saat mengunduh file surat",
+      color: "error",
+    });
+  }
 }
 
 function addStudent(id: string) {
@@ -446,13 +478,7 @@ async function submitSuratPermohonan() {
   submitting.value = true;
 
   try {
-    const nomorRes = await suratKeluarApi.generateNomor("surat_keluar");
-    if (!nomorRes.success || !nomorRes.data?.nomor_surat) {
-      throw new Error(nomorRes.message || "Gagal menghasilkan nomor surat");
-    }
-
     const createRes = await suratKeluarApi.create({
-      nomor_surat: nomorRes.data.nomor_surat,
       tanggal_surat: new Date().toISOString(),
       ditujukan_kepada: selectedCompany.value.nama_perusahaan,
       alamat_tujuan: selectedCompany.value.alamat || "",

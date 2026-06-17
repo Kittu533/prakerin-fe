@@ -68,7 +68,7 @@ export interface SuratKeluar {
 }
 
 export interface SuratKeluarCreate {
-  nomor_surat: string;
+  nomor_surat?: string;
   tanggal_surat: string;
   ditujukan_kepada: string;
   alamat_tujuan?: string;
